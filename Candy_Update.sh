@@ -1093,10 +1093,34 @@ UPDATE_DIR="$USER_HOME/.HCUpdates"
 HYPRCANDY_DIR="$USER_HOME/.hyprcandy"
 
 if [ ! -d "$UPDATE_DIR" ]; then
-	# Clone fresh copy into store dir
+	# Clone fresh copy into store dir — AS THE INVOKING USER. This script runs
+	# fully as root under pkexec, and a root-owned ~/.HCUpdates poisons every later
+	# user-side reader of the store: hc-update-check.sh and the popup chain both run
+	# `git -C ~/.HCUpdates pull` as the user, which dies on `could not write
+	# .git/config: Permission denied`, and the popup's `[ -d ~/.HCUpdates/.git ]`
+	# guard then refuses to re-clone as the user — so the store is frozen at whatever
+	# root fetched until cleanup()'s chown loop runs, which only happens if the script
+	# reaches the end. Same `su -` pattern as the cargo install above.
 	echo "🌐 Cloning latest HyprCandy into temporary directory..."
-	git clone --depth 1 https://github.com/AstralDesigns/HyprC-Plus.git "$UPDATE_DIR"
-	echo "✅ Clone complete"
+	if [ "$(id -u)" = "0" ] && [ -n "$USER_NAME" ]; then
+		su - "$USER_NAME" -c "git clone --depth 1 https://github.com/AstralDesigns/HyprC-Plus.git '$UPDATE_DIR'"
+	else
+		git clone --depth 1 https://github.com/AstralDesigns/HyprC-Plus.git "$UPDATE_DIR"
+	fi
+	# A failed clone leaves NO directory behind — git deletes its own partial
+	# destination (verified against a dead endpoint) — which is why a store that
+	# "appears then vanishes" in the popup is a network/DNS failure and not
+	# something that deleted it. Flag it: the merge below must be skipped, but the
+	# rest of this function must NOT be (it regenerates hc-update-check.sh, the
+	# greeter/link parity and the config heredocs from scratch), and exiting here
+	# would also skip cleanup() — whose `rm -f hc-update-state` is the only thing
+	# that stops the bar advertising a pending update forever.
+	if [ -d "$UPDATE_DIR/.git" ]; then
+		echo "✅ Clone complete"
+	else
+		echo "⚠️  Clone failed (no network or DNS?) — $UPDATE_DIR was not created; keeping the existing ~/.hyprcandy"
+		UPDATE_CLONE_FAILED=1
+	fi
 fi
 
 # Folders with user-specific changes — never overwritten on update > "hyprcandydock"
@@ -1113,12 +1137,14 @@ done
 # rsync: copy everything from the update clone into the live dotfiles dir,
 # skipping the protected folders. Stow symlinks already point here so the
 # running environment picks up changes immediately — no re-stow needed.
+if [ "${UPDATE_CLONE_FAILED:-0}" -eq 1 ]; then
+    echo "⚠️  Skipping the merge — no $UPDATE_DIR to merge from (the clone above failed)."
+else
 rsync -a \
     "${EXCLUDES[@]}" \
     --exclude='.git/' \
-    "$UPDATE_DIR/" "$HYPRCANDY_DIR/"
-
-echo "✅ Update merged"
+    "$UPDATE_DIR/" "$HYPRCANDY_DIR/" && echo "✅ Update merged"
+fi
 
 # ── New root-level dots: parity with fresh installs ──
 # The rsync merge refreshes EXISTING stowed trees in place, but root entries
