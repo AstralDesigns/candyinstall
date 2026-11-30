@@ -1445,8 +1445,11 @@ setup_hyprcandy() {
     # Change to the HyprCandy dotfiles directory
     cd "$hyprcandy_dir" || { echo "❌ Error: Could not find HyprCandy directory"; exit 1; }
 
-    # Define only the configs to be stowed (.firstboot.sh is the ISO/first-login
-    # setup script — kept and stowed like the other root dots)
+    # Define only the configs to be stowed. .firstboot.sh stays in this allowlist
+    # because the loop below PRUNES everything else out of the repo dir - dropping it
+    # here would delete the script - but it is stow-ignored in both stow calls, because
+    # hyprcandy-firstboot.service ExecStarts %h/.hyprcandy/.firstboot.sh and a home-root
+    # link has no consumer (same rule as transparent.png, which ships only as Pictures/).
     config_dirs=(".config" ".icons" ".hyprcandy-zsh.zsh" ".firstboot.sh")
 
     # Add files/folders to exclude from deletion (iso-seeds/ and ISO/ are
@@ -1486,14 +1489,17 @@ setup_hyprcandy() {
 # target") are visible on failure instead of being swallowed by 2>/dev/null.
 # Older installs stowed transparent.png into $HOME; it ships only as the real
 # Pictures/ copy now. Drop the stray symlink (never a real file).
+# .firstboot.sh gets the same treatment: it ships only as ~/.hyprcandy/.firstboot.sh
+# (the path the firstboot unit runs), so an older home-side link is clutter.
 if [ -L "$HOME/transparent.png" ]; then rm -f "$HOME/transparent.png"; fi
+if [ -L "$HOME/.firstboot.sh" ]; then rm -f "$HOME/.firstboot.sh"; fi
 stow_log="/tmp/hc-stow-$$.log"
-if stow -v -t "$HOME" --ignore='Gifs' --ignore='GJS' --ignore='Greeter' --ignore='Wallhaven' --ignore='iso-seeds' --ignore='ISO' --ignore='transparent.png' . 2>"$stow_log"; then
+if stow -v -t "$HOME" --ignore='Gifs' --ignore='GJS' --ignore='Greeter' --ignore='Wallhaven' --ignore='iso-seeds' --ignore='ISO' --ignore='transparent.png' --ignore='.firstboot.sh' . 2>"$stow_log"; then
     echo "✅ Successfully stowed all configurations"
 else
     echo "⚠️  Stow operation failed — attempting restow..."
     cat "$stow_log" >&2
-    if stow -R -v -t "$HOME" --ignore='Gifs' --ignore='GJS' --ignore='Greeter' --ignore='Wallhaven' --ignore='iso-seeds' --ignore='ISO' --ignore='transparent.png' . 2>>"$stow_log"; then
+    if stow -R -v -t "$HOME" --ignore='Gifs' --ignore='GJS' --ignore='Greeter' --ignore='Wallhaven' --ignore='iso-seeds' --ignore='ISO' --ignore='transparent.png' --ignore='.firstboot.sh' . 2>>"$stow_log"; then
         echo "✅ Successfully restowed all configurations"
     else
         echo "❌ Failed to stow configurations"

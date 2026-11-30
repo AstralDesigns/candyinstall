@@ -1146,19 +1146,16 @@ rsync -a \
     "$UPDATE_DIR/" "$HYPRCANDY_DIR/" && echo "✅ Update merged"
 fi
 
-# ── New root-level dots: parity with fresh installs ──
-# The rsync merge refreshes EXISTING stowed trees in place, but root entries
-# added upstream after the original install (e.g. .firstboot.sh, the ISO /
-# first-login setup script) have no home symlink yet on older installations.
-# Link them once so updated installs match fresh ones; never clobber a real
-# file. Packaging-only dirs (iso-seeds/, ISO/) are merged for repo parity but
-# must never be stowed into $HOME (install.sh and .firstboot.sh ignore them).
-# firstboot-done marks a machine that already ran the ISO first-login pass,
-# whose §11 retires the home-side link on purpose (the unit ExecStarts the
-# repo path) - respect that and do not re-link it.
-if [ -f "$HYPRCANDY_DIR/.firstboot.sh" ] && [ ! -e "$USER_HOME/.firstboot.sh" ] && [ ! -L "$USER_HOME/.firstboot.sh" ] && [ ! -f "$USER_HOME/.local/state/hyprcandy/firstboot-done" ]; then
-    ln -s "$HYPRCANDY_DIR/.firstboot.sh" "$USER_HOME/.firstboot.sh"
-fi
+# ── Home-root dots: never link, only clean up ──
+# The rsync merge refreshes EXISTING stowed trees in place. Packaging-only dirs
+# (iso-seeds/, ISO/) are merged for repo parity but must never be stowed into
+# $HOME (install.sh, .firstboot.sh and the ISO pre-stow all ignore them).
+# .firstboot.sh joins that list: the unit ExecStarts $HYPRCANDY_DIR/.firstboot.sh
+# (i.e. %h/.hyprcandy/.firstboot.sh), so a home-root entry has no consumer - older
+# stows linked it and firstboot §11 deleted it at first login. It used to be
+# re-linked here "for parity with fresh installs", which re-created clutter on every
+# update; now only the stray LINK is dropped, never a real file (that is the user's).
+if [ -L "$USER_HOME/.firstboot.sh" ]; then rm -f "$USER_HOME/.firstboot.sh"; fi
 
 # transparent.png must never live in $HOME (only the real Pictures/ copy);
 # older firstboot stows linked it. Drop the stray symlink, never a real file.
