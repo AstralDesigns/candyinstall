@@ -3242,11 +3242,9 @@ PINNED_FILE="$USER_HOME/.config/pinned"
 if [ ! -f "$PINNED_FILE" ]; then
 	cat > "$PINNED_FILE" << 'EOF'
 org.gnome.Nautilus
-org.gnome.gedit
 org.gnome.DiskUtility
 nwg-displays
 nwg-look
-com.shellyorg.shelly
 EOF
 
 else
