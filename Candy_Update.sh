@@ -3416,7 +3416,6 @@ flatpak_updates() {
   if ! pkg_installed flatpak; then echo 0; return; fi
   n=$(flatpak list --app 2>/dev/null | grep -c '^' || true)
   if [ "${n:-0}" -eq 0 ]; then
-    diag "No flatpak apps installed - nothing for flatpak to update."
     echo 0; return
   fi
   line_count "$(flatpak remote-ls --updates 2>/dev/null)"
@@ -3532,7 +3531,10 @@ if [ "$1" == "run" ]; then
 
   ${aur_helper} -Syu
 
-  command -v cargo >/dev/null && cargo install-update -a
+  [ -d "$HOME/.cargo/bin" ] && case ":$PATH:" in *":$HOME/.cargo/bin:"*) ;; *) export PATH="$HOME/.cargo/bin:$PATH" ;; esac
+  if command -v cargo >/dev/null && command -v cargo-install-update >/dev/null; then
+    cargo install-update -a || print_warning "cargo install-update failed (continuing)"
+  fi
 
   ensure_cargo_path
 
