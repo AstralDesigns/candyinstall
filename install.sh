@@ -489,7 +489,10 @@ build_package_list() {
         #"adw-gtk-theme"
         #"adwaita-qt6"   Keeping the libadwaita default which is themed by my matugen setup
         #"adwaita-qt-git"
-        "tela-circle-icon-theme-all"
+        # Only the variant the dotfiles actually select (Tela-circle-black). -all pulls 15
+        # packages: 689k paths and 2.7 GiB on disk; system-update.sh offers the pack on
+        # demand to anyone who wants to pick a different one in GTK Settings.
+        "tela-circle-icon-theme-black"
         
         # Cursor themes
         #"bibata-cursor-theme-bin"
