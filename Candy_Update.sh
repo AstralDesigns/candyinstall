@@ -3526,12 +3526,8 @@ if [ "$1" == "run" ]; then
       exit 1
   fi
 
-  # Print update summary header
-  aur_updates_now=$(${aur_helper} -Qua 2>/dev/null | grep -c '^' || echo )
-  official_updates_now=$(SYSTEM_UPDATE_VERBOSE=1 official_updates)
-  flatpak_updates_now=$(SYSTEM_UPDATE_VERBOSE=1 flatpak_updates)
-  printf "Official:  %-10s\nAUR (%s): %-10s\nFlatpak:   %-10s\n\n" \
-    "$official_updates_now" "$aur_helper" "$aur_updates_now" "$flatpak_updates_now"
+  print_status ":: Starting full system upgrade ($aur_helper -Syu)..."
+  echo
 
   if [ "$aur_helper" = "paru" ]; then
     PAGER=cat PARU_PAGER=cat paru -Syu --skipreview
