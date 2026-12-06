@@ -1633,6 +1633,47 @@ if [ -n "$(find "$SENTINEL" -mmin -120 -print -quit 2>/dev/null)" ]; then
     exit 0
 fi
 
+# ── A --depth 1 store cannot be pulled forever ────────────────────────────────
+# Three shipped paths create this store with `git clone --depth 1`: this popup's
+# self-heal chain (bar/UpdatesPopup.qml), install.sh (which then cp -r's that
+# shallow clone into the store) and Candy_Update.sh's re-clone. Such a repo keeps
+# .git/shallow and can only ever see commits at or after its boundary, so the
+# HEAD comparison below works while upstream only adds, and dies the first time it
+# rewrites history: crossing a removed boundary is a fetch git will not complete,
+# and a shallow repo has no local recovery from that. So deepen it once, here,
+# where the store is known to be a git repo and this process already runs as the
+# user with a network. `git fetch --refetch --unshallow` re-downloads the history
+# and git removes .git/shallow itself when it finishes, so the guard below is
+# self-clearing and cannot turn into a recurring download. ISO-built homes
+# normally arrive complete instead (prepare-payload.sh rsyncs the full mirror into
+# /etc/skel/.HCUpdates), which is exactly why this lives in the probe rather than
+# in a one-shot installer step: the shallow stores are the ones created later, on
+# machines that are already running, where nothing ever revisits the clone flags.
+REPAIR="${TMPDIR:-/tmp}/hyprcandy-hc-unshallow.lock"
+if [ -f "$HC_STORE/.git/shallow" ] && command -v flock >/dev/null 2>&1 &&
+   touch "$REPAIR" 2>/dev/null; then
+    # Detached, because a whole history is not a scan's work: this probe is capped
+    # by TMO and killed by the bar's 15-minute watchdog, and sysChecking/
+    # hcChecking gate every button in the popup while it runs. setsid keeps the
+    # fetch alive after this probe exits; the redirects are load-bearing, since an
+    # inherited stdout would hold the bar's pipe open past the probe's exit.
+    # `flock -n` means at most one pass is ever in flight.
+    if flock -n "$REPAIR" -c true 2>/dev/null; then
+        setsid flock "$REPAIR" -c "git -C '$HC_STORE' fetch --refetch --unshallow" \
+            >>/tmp/hc-unshallow.log 2>&1 </dev/null &
+    fi
+    # This pass then skips its own pull. Running it beside the fetch just started
+    # is the one way to make the store misreport, and git says so outright
+    # ("shallow file has changed since we read it"). Hand back the cached verdict
+    # rather than "up to date", which this scan has not earned.
+    if [ "$pending_before" -eq 1 ]; then
+        emit "true" "$(saved_tip)" "false"
+    else
+        emit "false" "HC+ store history sync in progress" "false"
+    fi
+    exit 0
+fi
+
 # ── Pull, then decide ─────────────────────────────────────────────────────────
 # Detection compares HEAD before/after instead of grepping git's English "Already
 # up to date" (locale-coupled, and it also matches nothing on a real fast-forward
