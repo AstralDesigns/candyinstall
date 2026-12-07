@@ -310,7 +310,12 @@ build_package_list() {
         "nwg-look"
         
         # System utilities
-        "power-profiles-daemon"
+        # tuned replaces power-profiles-daemon (tuned-cachy-ppd Conflicts and
+        # Provides it with no Replaces, so pacman refuses to install the pair
+        # while ppd is in this list). lact backs the lactd enable in cleanup().
+        "tuned-cachy"
+        "tuned-cachy-ppd"
+        "lact"
         "bluez"
         "bluez-utils"
         "blueman"
@@ -1057,7 +1062,7 @@ setup_hyprcandy() {
 			$AUR_HELPER -R --noconfirm hyprcandy-plus
 			$AUR_HELPER -R --noconfirm noctalia-qs 2>/dev/null || true   # purge legacy fork pkg (superseded by hyprcandy-qs)
             $AUR_HELPER -R --noconfirm wallust
-			$AUR_HELPER -S --noconfirm hostapd ollama bubblewrap pkgfile
+			$AUR_HELPER -S --noconfirm tuned-cachy tuned-cachy-ppd virt-what systemtap wireless_tools x86_energy_perf_policy
             #$AUR_HELPER -S --noconfirm quickshell-git --rebuild
             print_status "Dependencies are up to date"
         else
@@ -1284,61 +1289,12 @@ echo "📁 Updating HyprCandyPlus scripts..."
 #!/bin/bash
 
 notify-send " HC+ Update Complete" "LATEST:   
- Switched from wallust aur package to cargo
-  package with new cargo packages handling.
- Added tooltips to bar modules where relevant.
- New agent-app keybinds to toggle left & right
-  panels + open files, app-wide tooltips, file
-  and directory watching and other patches.
- Shell type can now be changed by clicking the
-  interactive 'Shell' chip in the control-center
-  'System' tab which launches a shell-switcher
-  terminal instance with options for zsh, fish
-  and bash. 
- Updated launcher agent-app with improved text
-  contrast, increased file-type linting and file
-  git statuc tracking.
- Fixed media-playback resume from desktop sleep
-  state on the web-search tab browser.
- Updatd the HC+ workspace themeing and agentic
-  logic: agents can create memories when prompted
-  to remember something and that chat flow is
-  improved to handle reversion of changes, user
-  qued prompts to steer the agent and new agent
-  instructions and tools for the agent's loop.
- Added preview mode scrolling to the wallpaper
-  popup right-click preview UI and enhanced the
-  the display of Wallhaven search results with
-  pagination & auto-load of results on scroll.
- Added a new 'Display' settings tab to the
-  control center and move the 'Dock' tab logic
-  under the Bar sub-stack.
- Fixed 'suspension' and 'hibernation' from the
-  startmenu and lock-screen.
-  - When triggered from the start-menu popup, the
-  process now correctly transitions to the lock-
-  screen prior to sleep or hibernation.
- Fixed media playback disconnecting on launcher
-  web-search tab when launcher is hidden. 
- Wallpaper popup image-preview on right-click of
-  thumbnails as well as image deletion logic has
-  been added.
- Migrating screen recorder from wf-recorder to
-  gpu-screen-recorder with added 'stream' option
-  in the recorder popup.
- Fixed masking of new cava styles in the bar cava
-  modules.
- Migrated the dock and launcher from GJS to
-  Quickshell for reduced cpu usage and faster
-  animations plus unified theming.
- Updated the launcher's web-search tabto a full
-  browser experience with the same focus on secirty
-  and privacy.
- Added 6 sound profiles to the media-player popup.
- Minor shell and feature fixes:
-  - Contflicting auto-hide in tri & shell modes.
-    - Restored center-island auto-hide.
-  - Cava color in popup not being vsisible.
+ Switched from power-profiles-daemon to tuned-cachy
+  and tuned-cachy-ppd for power-state tuning.
+ Set coolercrontrold and lactd services to be enabled
+  by default.
+ Added network detection to the weather bar module
+  and popup.
 
 RECENT:
  Auto-start/stop SearXNG-docker.
@@ -2198,7 +2154,22 @@ cleanup() {
     [ -z "$USER_HOME" ] && USER_HOME="$HOME"
     [ -z "$USER_NAME" ] && USER_NAME="$USER"
     
-    systemctl enable pkgfile-update.timer
+    systemctl stop power-profiles-daemon.service
+    sleep 0.5
+    systemctl disable --now power-profiles-daemon.service
+    sleep 1
+    systemctl enable --now tuned.service
+    sleep 0.5
+    systemctl enable --now tuned-ppd.service
+    # Cooling/GPU daemons, matching customize_airootfs.sh's chroot enable list so
+    # an updated install and a freshly installed ISO end up with the same set.
+    # Neither unit is hardware-conditioned: coolercontrold is Type=notify with
+    # Restart=always and a 300s start timeout, so on a CPU it cannot talk to it
+    # takes the StartLimitBurst route and lands in `failed` instead of idle.
+    sleep 1
+    systemctl enable --now coolercontrold.service
+    sleep 0.5
+    systemctl enable --now lactd.service
 
     ### ✅ Setup mako config, hook scripts and needed services
     echo "📁 Creating background hook scripts..."

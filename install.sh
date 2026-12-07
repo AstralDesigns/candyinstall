@@ -419,7 +419,12 @@ build_package_list() {
         # System tools
         "brightnessctl"
         "playerctl"
-        "power-profiles-daemon"
+        # tuned replaces power-profiles-daemon: tuned-cachy-ppd Conflicts (and
+        # Provides) it, so leaving ppd here would make paru refuse the whole
+        # swap. lact is the package behind the lactd enable below.
+        "tuned-cachy"
+        "tuned-cachy-ppd"
+        "lact"
         
         # Audio system
         "pipewire"
@@ -4800,7 +4805,12 @@ else
     systemctl --user restart hyprpanel-idle-monitor.service background-watcher.service theme-watcher.service cursor-theme-watcher.service &>/dev/null
 fi
 sudo systemctl enable coolercontrold
-sudo systemctl enable power-profiles-daemon
+# tuned replaces power-profiles-daemon (tuned.service Conflicts=ppd); tuned-ppd
+# serves the same org.freedesktop.UPower.PowerProfiles bus name, so the bar's
+# PowerProfiles module and powerprofilesctl keep working unchanged.
+sudo systemctl enable tuned
+sudo systemctl enable tuned-ppd
+sudo systemctl enable lactd
 sudo systemctl enable switcheroo-control
 sudo systemctl enable bluetooth
 sudo systemctl enable pkgfile-update.timer
