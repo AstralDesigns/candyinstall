@@ -358,6 +358,675 @@ return true
 EOF
 fi
 
+# ═══════════════════════════════════════════════════════════════
+#                       Updates Scripts
+# ═══════════════════════════════════════════════════════════════
+
+	cat > "$USER_HOME/.config/hyprcandy/scripts/hc-update-check.sh.sh" << 'EOF'
+#!/usr/bin/env bash
+# hc-update-check.sh — the bar's HyprCandy Plus update probe (hourly + on demand).
+#
+# It pulls upstream into ~/.HCUpdates (the STORE) and reports whether that pull
+# advanced the store. Applying is a separate step: the popup's HC button runs
+# Candy_Update.sh, which copies the store over ~/.hyprcandy. So "HC updates
+# available" here means exactly "the store holds commits the home tree has not
+# been synced with yet" — and creating the store is not this script's job either.
+# bar/UpdatesPopup.qml clones ~/.HCUpdates as soon as the machine has a network,
+# so a missing store here is a few seconds of startup, not a condition to report.
+#
+# State file: ~/.config/hyprcandy/hc-update-state
+#   - Written when a pull advances HEAD, so the pending verdict survives a bar
+#     restart and is cleared only by the apply chain (_hcStateClearProc).
+#   - It is a RESULT cache, never a reason to skip the pull. Reading it before
+#     pulling is what froze detection: the first hit returned early forever, so
+#     the store stopped advancing and every later release went unreported.
+#
+# Outputs one JSON line:
+#   {"hasUpdates": true|false, "tooltip": "..."}
+# The third field used to be "noStore", set only by the store-not-found verdict. It
+# left with that verdict: nothing in the bar rendered it, and a field no consumer
+# reads is just a second place for a stale state to hide.
+
+HC_STORE="$HOME/.HCUpdates"
+STATE_FILE="$HOME/.config/hyprcandy/hc-update-state"
+SENTINEL="$HOME/.config/hyprcandy/.hc-update-sentinel"
+
+emit() {
+    local has="$1" tip="$2"
+    # Only quotes get escaped here, so a newline in a tip would split the JSON
+    # across lines and the bar's SplitParser would parse the tail alone.
+    tip="${tip//$'\n'/ }"
+    tip="${tip//\"/\\\"}"
+    echo "{\"hasUpdates\":${has},\"tooltip\":\"${tip}\"}"
+}
+
+pending_before=0
+[ -f "$STATE_FILE" ] && pending_before=1
+
+saved_tip() {
+    local t=""
+    [ -f "$STATE_FILE" ] && t=$(head -n1 "$STATE_FILE" 2>/dev/null)
+    [ -z "$t" ] && t="HC files changed — 󰇚 to sync."
+    printf '%s' "$t"
+}
+
+write_state() {
+    mkdir -p "$(dirname "$STATE_FILE")" 2>/dev/null
+    printf '%s\n' "$1" > "$STATE_FILE" 2>/dev/null
+}
+
+# ── Single flight ─────────────────────────────────────────────────────────────
+# Two probes pulling the same repo at once make git fight over index.lock, and
+# the loser's "Unable to create ... lock" is exactly the kind of failure that
+# used to be reported as "up to date". The singleton now serialises the scans, so
+# this only has to cover a second Quickshell instance or a manual run; if the
+# lock is held we print nothing and let the holder's verdict stand.
+LOCK="${TMPDIR:-/tmp}/hyprcandy-hc-check.lock"
+if command -v flock >/dev/null 2>&1 && touch "$LOCK" 2>/dev/null; then
+    exec 9>"$LOCK" || exit 0
+    flock -n 9 || exit 0
+fi
+
+# ── Store absent: say nothing ─────────────────────────────────────────────────
+# This used to emit "HC store not found — 󰇚 to set up and sync dotfiles." and
+# write that into the state file. Two things killed it: the store is cloned by
+# bar/UpdatesPopup.qml on network, so there is no setup left for a user to do, and
+# the tip was sticky — write_state persisted it, so a machine that got its clone
+# seconds later could keep showing a setup prompt instead of the real verdict.
+# Silence is what the bar already handles: UpdatesPopupState's onExited returns on
+# an empty buffer, so the previous state stands untouched until the clone lands and
+# the popup asks for a rescan. Falling through is not an option — the pull below
+# cannot run without a repo, and guessing "up to date" is the misreport this whole
+# script exists to avoid.
+if [ ! -d "$HC_STORE/.git" ]; then
+    exit 0
+fi
+
+# Upgrade path. Before the clone lived in the popup, a scan with no store wrote a
+# "store not found" tip into the state file, and pending_before turns that into an
+# available update on every later run — so a machine that has since been healed kept
+# prompting for a setup it no longer needs, and could never read "up to date". The
+# tip only means anything while the store is missing, so it is dropped now that the
+# store is known to be a repo, along with the pending flag read from it.
+if [ -f "$STATE_FILE" ] && grep -qF 'HC store not found' "$STATE_FILE"; then
+    rm -f "$STATE_FILE"
+    pending_before=0
+fi
+
+# ── An apply is in flight: don't move the store out from under Candy_Update.sh ─
+# Bounded by age on purpose. Honouring the sentinel forever would re-create the
+# bug above — a crashed apply leaves the file behind and detection stops again —
+# and a real run is minutes, not hours.
+if [ -n "$(find "$SENTINEL" -mmin -120 -print -quit 2>/dev/null)" ]; then
+    emit "true" "$(saved_tip)"
+    exit 0
+fi
+
+# ── A --depth 1 store cannot be pulled forever ────────────────────────────────
+# What still creates one: Candy_Update.sh's fresh-store re-clone and the deprecated
+# install.sh, both `git clone --depth 1`. The popup chain used to be a third and now
+# clones in full. Such a repo keeps .git/shallow and can only ever see commits at or
+# after its boundary, so the HEAD comparison below works while upstream only adds, and
+# dies the first time it rewrites history: crossing a removed boundary is a fetch git
+# will not complete, and a shallow repo has no local recovery from that. So deepen it
+# once, here, where the store is known to be a git repo and this probe already runs as
+# the user with a network. `git fetch --refetch --unshallow` re-downloads the history
+# and git removes .git/shallow itself when it finishes, so the guard below is
+# self-clearing and cannot turn into a recurring download. The ISO ships no store at
+# all any more (bar/UpdatesPopup.qml clones it on first network), which is exactly why
+# this lives in the probe rather than in a one-shot installer step: the shallow stores
+# are the ones created later, on machines that are already running, where nothing ever
+# revisits the clone flags.
+REPAIR="${TMPDIR:-/tmp}/hyprcandy-hc-unshallow.lock"
+if [ -f "$HC_STORE/.git/shallow" ] && command -v flock >/dev/null 2>&1 &&
+   touch "$REPAIR" 2>/dev/null; then
+    # Detached, because a whole history is not a scan's work: this probe is capped
+    # by TMO and killed by the bar's 15-minute watchdog, and sysChecking/
+    # hcChecking gate every button in the popup while it runs. setsid keeps the
+    # fetch alive after this probe exits; the redirects are load-bearing, since an
+    # inherited stdout would hold the bar's pipe open past the probe's exit.
+    # `flock -n` means at most one pass is ever in flight.
+    if flock -n "$REPAIR" -c true 2>/dev/null; then
+        setsid flock "$REPAIR" -c "git -C '$HC_STORE' fetch --refetch --unshallow" \
+            >>/tmp/hc-unshallow.log 2>&1 </dev/null &
+    fi
+    # This pass then skips its own pull. Running it beside the fetch just started
+    # is the one way to make the store misreport, and git says so outright
+    # ("shallow file has changed since we read it"). Hand back the cached verdict
+    # rather than "up to date", which this scan has not earned.
+    if [ "$pending_before" -eq 1 ]; then
+        emit "true" "$(saved_tip)"
+    else
+        emit "false" "HC store history sync in progress"
+    fi
+    exit 0
+fi
+
+# ── Pull, then decide ─────────────────────────────────────────────────────────
+# Detection compares HEAD before/after instead of grepping git's English "Already
+# up to date" (locale-coupled, and it also matches nothing on a real fast-forward
+# that prints a diffstat). GIT_TERMINAL_PROMPT=0 matters most: there is no tty
+# under Quickshell, so a credential prompt would hang until the bar's 15-minute
+# watchdog, and sysChecking/hcChecking gate every button in the popup meanwhile.
+export GIT_TERMINAL_PROMPT=0 LC_ALL=C
+TMO="${HC_PULL_TIMEOUT:-120}"
+GIT="git -C $HC_STORE -c safe.directory=$HC_STORE"
+old_head=$($GIT rev-parse HEAD 2>/dev/null)
+pull_out=$(timeout "$TMO" $GIT pull --ff-only 2>&1); pull_exit=$?
+new_head=$($GIT rev-parse HEAD 2>/dev/null)
+
+changed=0
+if [ -n "$old_head" ] && [ -n "$new_head" ] && [ "$old_head" != "$new_head" ]; then
+    changed=1
+elif [ $pull_exit -ne 0 ] || [ -z "$new_head" ]; then
+    # Diverged history, a dirty tree from an interrupted apply, or an upstream
+    # force-push: ~/.HCUpdates is a read-only mirror store, so fetch and hard-reset to
+    # upstream rather than failing future pulls.
+    if timeout "$TMO" $GIT fetch --quiet origin 2>/dev/null; then
+        remote_head=$($GIT rev-parse '@{u}' 2>/dev/null || $GIT rev-parse origin/main 2>/dev/null)
+        if [ -n "$remote_head" ]; then
+            $GIT reset --hard "$remote_head" >/dev/null 2>&1 || true
+            $GIT clean -fd >/dev/null 2>&1 || true
+            new_head=$($GIT rev-parse HEAD 2>/dev/null)
+            [ -n "$new_head" ] && [ "$old_head" != "$new_head" ] && changed=1
+        fi
+    elif [ "$pending_before" -eq 1 ]; then
+        # Network/remote failure is not evidence that the home tree is synced.
+        emit "true" "$(saved_tip)"
+        exit 0
+    else
+        emit "false" "HC check failed: ${pull_out//$'\n'/ }"
+        exit 0
+    fi
+fi
+
+if [ "$changed" -eq 1 ]; then
+    # New commits landed in the store — mark it so the button stays visible
+    # until the apply chain clears the state.
+    n=$(git -C "$HC_STORE" rev-list --count "${old_head}..${new_head}" 2>/dev/null)
+    if [ -n "$n" ] && [ "$n" -gt 0 ] 2>/dev/null; then
+        tip="HC files changed (${n} commit$([ "$n" -gt 1 ] && echo s)) — 󰇚 to sync."
+    else
+        tip="HC files changed — 󰇚 to sync."
+    fi
+    write_state "$tip"
+    # Notify on the transition only, or the hourly poll would repeat the same
+    # toast for every hour the update sits unapplied.
+    if [ "$pending_before" -eq 0 ] && command -v notify-send >/dev/null 2>&1; then
+        notify-send " HC Updates" "New updates available" >/dev/null 2>&1 || true
+    fi
+    emit "true" "$tip"
+    exit 0
+fi
+
+if [ "$pending_before" -eq 1 ]; then
+    emit "true" "$(saved_tip)"
+    exit 0
+fi
+
+emit "false" "HyprCandy Plus is up to date"
+EOF
+
+    cat > "$USER_HOME/.config/hyprcandy/scripts/hc-update-check.sh.sh" << 'EOF'
+#!/usr/bin/env bash
+
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+print_warning() { echo -e "${YELLOW}WARNING:${NC} $1"; }
+print_status() { echo "$1"; }
+
+# Check release
+if [ ! -f /etc/arch-release ]; then
+  exit 0
+fi
+
+pkg_installed() {
+  local pkg=$1
+  if pacman -Qi "${pkg}" &>/dev/null; then
+    return 0
+  elif pacman -Qi "flatpak" &>/dev/null && flatpak info "${pkg}" &>/dev/null; then
+    return 0
+  elif command -v "${pkg}" &>/dev/null; then
+    return 0
+  else
+    return 1
+  fi
+}
+
+get_aur_helper() {
+  if pkg_installed yay; then
+    aur_helper="yay"
+  elif pkg_installed paru; then
+    aur_helper="paru"
+  fi
+}
+
+get_aur_helper
+export -f pkg_installed
+
+# ── Update counters (shared by the `run` header and the bar tooltip) ─────────
+# Diagnostics go to stderr so the JSON line this script finally prints on stdout
+# (the waybar/QML tooltip payload) can never be polluted by them - and they are
+# narrated only for a human reader: the bar polls this script hourly, where a
+# note would be pure log noise.
+diag() {
+  [ -t 2 ] || [ -n "${SYSTEM_UPDATE_VERBOSE:-}" ] || return 0
+  echo -e "${YELLOW}note:${NC} $1" >&2
+}
+
+# Line count of a possibly-empty string (a bare `grep -c '^'` on one empty line
+# would report 1, which is how "0 updates" used to turn into "1 update").
+line_count() {
+  local s="$1"
+  if [ -z "$s" ]; then echo 0; else printf '%s\n' "$s" | grep -c '^' || true; fi
+}
+
+# Classify a failed repository query BEFORE any advice is printed. "Could not resolve
+# host" on every mirror is a link/DNS problem - a keyring cannot make a hostname
+# unresolvable - yet this used to answer it with `pacman-key --init && --populate`,
+# which the 261128 report shows running clean (trustdb rebuilt, "next trustdb check due
+# at ...") while every download still failed. Probes only run after a failure, cost one
+# syscall each, and ask the same resolver path pacman/curl use.
+blame_failed_scan() {
+  local out="$1" ns
+  # A repository stanza whose Include file is not installed is fatal, and pacman says so
+  # in a line nobody recognises as config: "error: config file
+  # /etc/pacman.d/chaotic-mirrorlist could not be read". It happens on machines where
+  # [chaotic-aur] was appended by hand before the mirrorlist package landed.
+  if printf '%s' "$out" | grep -qiE 'config file .* could not be read|could not parse file'; then
+    diag "pacman.conf itself is broken - a repository Include points at a file that is not installed:"
+    diag "  $out"
+    diag "Install the mirrorlist package, or drop the stanza again (it deletes every"
+    diag "  [chaotic-aur] block, so the guard keeps a working one):"
+    diag "  [ -f /etc/pacman.d/chaotic-mirrorlist ] || sudo sed -i '/^\\[chaotic-aur\\]\$/,+1d' /etc/pacman.conf"
+    return
+  fi
+  if printf '%s' "$out" | grep -qiE 'could not resolve host|name or service not known|temporary failure in name resolution'; then
+    if ! ip route show default 2>/dev/null | grep -q .; then
+      diag "No default route - this machine is not connected. Connect first; no keyring fix can help that."
+      return
+    fi
+    ns=$(grep -cE '^[[:space:]]*nameserver' /etc/resolv.conf 2>/dev/null || true)
+    if [ "${ns:-0}" -eq 0 ]; then
+      diag "DNS is broken, not the keyring: /etc/resolv.conf has no nameserver line."
+      diag "CachyOS delegates DNS to systemd-resolved (cachyos-settings sets NetworkManager dns=systemd-resolved), so:"
+      diag "  sudo systemctl enable --now systemd-resolved && sudo ln -sf /usr/lib/systemd/resolv.conf /etc/resolv.conf"
+      diag "Still failing? Tell plumbing from connectivity apart: printf 'nameserver 1.1.1.1' | sudo tee /etc/resolv.conf then getent hosts archlinux.cachyos.org"
+      return
+    fi
+    if ! getent hosts archlinux.cachyos.org >/dev/null 2>&1; then
+      diag "DNS is broken, not the keyring: the resolver has ${ns} nameserver(s) but none answers for archlinux.cachyos.org."
+      diag "Try: resolvectl status | head -20   (or point /etc/resolv.conf at the systemd-resolved stub)"
+      return
+    fi
+    diag "Resolution works again now - the scan just ran before the link/resolver was up. Re-run it."
+    return
+  fi
+  diag "Official repositories could not be queried: $out"
+  diag "If pacman reports unknown/unreadable signing keys, fix it with: sudo pacman-key --init && sudo pacman-key --populate && sudo pacman -Sy"
+}
+
+# checkupdates exits 0 with lines, 2 when genuinely up to date and 1 on ANY
+# error (missing fakeroot/pacman-contrib, dead mirror, unreadable keyring). The
+# old `checkupdates | grep -c '^'` collapsed all three into "0", so a broken
+# pacman path was indistinguishable from an up-to-date system and the reason
+# (stderr was swallowed) never surfaced. Retries once against a clean temp db -
+# a stale /tmp/checkup-db-$UID left behind by a killed run is the common cause.
+#
+# The scan is a download, and it is the reason a slow link looks like a stuck bar:
+# SYNC=1 is checkupdates' default (/usr/bin/checkupdates:26) and the sync it runs is
+# `fakeroot -- pacman -Sy --disable-sandbox-filesystem --dbpath $TMPDIR/checkup-db-$UID`
+# (line 150), i.e. a fresh copy of every enabled repository database - 11 MiB measured
+# here, 8.7 MiB of it extra.db - on EVERY invocation. The system's own
+# /var/lib/pacman/sync is not involved at all, so no amount of root-side syncing makes
+# this scan cheaper; the hourly poll pays it again whether or not anything changed.
+# `-n` (--nosync) reuses the copy already on disk, so it is used whenever that copy is
+# under 12 h old, and the timeout means a mirror that stops answering can never hold the
+# bar's spinner open (Quickshell's Process has no timeout of its own).
+official_updates() {
+  local out rc cache="${TMPDIR:-/tmp}/checkup-db-$(id -u)" cu_flags=()
+  if ! command -v checkupdates >/dev/null 2>&1; then
+    diag "checkupdates not found - install pacman-contrib to scan the official repos."
+    echo 0; return
+  fi
+  if ! command -v fakeroot >/dev/null 2>&1; then
+    diag "fakeroot not found - checkupdates cannot run (install fakeroot)."
+    echo 0; return
+  fi
+  if [ -n "$(find "$cache/sync" -name '*.db' -mmin -720 -print -quit 2>/dev/null)" ]; then
+    cu_flags=(-n)
+  fi
+  out=$(timeout "${HC_CHECK_SCAN_TIMEOUT:-300}" checkupdates "${cu_flags[@]}" 2>&1); rc=$?
+  if [ "$rc" -eq 0 ]; then line_count "$out"; return; fi
+  if [ "$rc" -eq 2 ]; then echo 0; return; fi
+  # 124 is timeout(1)'s status, 137 the SIGKILL escalation after it.
+  if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+    diag "checkupdates was still fetching after ${HC_CHECK_SCAN_TIMEOUT:-300}s - reporting 0 for this scan rather than hanging the bar. The next poll retries."
+    echo 0; return
+  fi
+  # A mirror or DNS failure is not a poisoned cache, and the retry below would download
+  # the same 11 MiB a second time on a link that just proved it cannot carry it. Only the
+  # local failure class (a dead temp db from a killed run) is worth re-running.
+  if printf '%s' "$out" | grep -qiE 'could not resolve host|name or service not known|temporary failure in name resolution|failed to initiate|Connection timed out|Operation too slow|failed retrieving file'; then
+    blame_failed_scan "$out"
+    echo 0; return
+  fi
+  diag "checkupdates failed ($out) - retrying with a clean temp database."
+  rm -rf "$cache"
+  out=$(timeout "${HC_CHECK_SCAN_TIMEOUT:-300}" checkupdates 2>&1); rc=$?
+  if [ "$rc" -eq 0 ]; then line_count "$out"; return
+  elif [ "$rc" -eq 2 ]; then echo 0; return
+  elif [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+    diag "the clean-cache retry hit the same ${HC_CHECK_SCAN_TIMEOUT:-300}s ceiling - the mirrors, not the cache."
+  fi
+  blame_failed_scan "$out"
+  echo 0
+}
+
+# `flatpak remote-ls --updates` only reports installed apps/runtimes, so a
+# machine with no flatpak apps legitimately shows 0. Say so once instead of
+# looking like the scanner skipped flatpak. (The flathub remote itself ships
+# with Arch's flatpak package as /usr/share/flatpak/remotes.d/flathub.flatpakrepo;
+# .firstboot.sh adds it if-not-exists for install.sh parity.)
+flatpak_updates() {
+  local n
+  if ! pkg_installed flatpak; then echo 0; return; fi
+  n=$(flatpak list --app 2>/dev/null | grep -c '^' || true)
+  if [ "${n:-0}" -eq 0 ]; then
+    echo 0; return
+  fi
+  line_count "$(flatpak remote-ls --updates 2>/dev/null)"
+}
+
+# Ensure ~/.cargo/bin is on PATH in the active login shell's rc, appending the
+# block only when it is missing. Mirrors Candy_Update so whichever update path
+# runs first retro-fits cargo PATH for existing HyprCandy+ installs.
+ensure_cargo_path() {
+  local sh rc marker
+  marker="# HyprCandy: cargo bin on PATH"
+  sh="$(basename "${SHELL:-$(getent passwd "$(id -u)" | cut -d: -f7)}")"
+  case "$sh" in
+    fish) rc="$HOME/.config/fish/config.fish" ;;
+    zsh)  rc="$HOME/.zshrc" ;;
+    bash) rc="$HOME/.bashrc" ;;
+    *)    return 0 ;;
+  esac
+  [ -f "$rc" ] || return 0
+  grep -qF "$marker" "$rc" && return 0
+  if [ "$sh" = "fish" ]; then
+    printf '\n%s\nif test -d ~/.cargo/bin\n    set -x PATH ~/.cargo/bin $PATH\nend\n' "$marker" >> "$rc"
+  else
+    printf '\n%s\ncase ":$PATH:" in\n  *":$HOME/.cargo/bin:"*) ;;\n  *) [ -d "$HOME/.cargo/bin" ] && export PATH="$HOME/.cargo/bin:$PATH" ;;\nesac\n' "$marker" >> "$rc"
+  fi
+  print_status "Added cargo bin to PATH in $rc"
+}
+
+# Cache clearing and the reboot prompt are intentionally gone. The System Updates
+# button (UpdatesPopup.qml) now runs this end-to-end and closes the window on
+# completion, so any interactive `read` here would leave the kitty hanging open
+# waiting on input that never comes. CachyOS raises its own reboot-required
+# notification when an update needs a restart, and the user reboots from the
+# start menu whenever they like; package-cache hygiene is left to an explicit
+# `pacman -Scc` when the user actually wants it.
+
+# Trigger upgrade (legacy — via waybar/kitty self-spawn)
+if [ "$1" == "up" ]; then
+  trap 'pkill -RTMIN+20 waybar' EXIT
+  export -f print_warning print_status
+  export YELLOW NC aur_helper
+  command="
+    $0 upgrade
+    if [ "$aur_helper" = "paru" ]; then
+    PAGER=cat PARU_PAGER=cat paru -Syu --skipreview --noconfirm
+  else
+    PAGER=cat ${aur_helper} -Syu --noconfirm
+  fi
+    command -v cargo >/dev/null && cargo install-update -a
+    if command -v checkrebuild >/dev/null; then
+        echo
+        print_status \"Checking for packages requiring a rebuild...\"
+        broken_pkgs=\$(checkrebuild | grep '^foreign' | awk '{print \$2}')
+        if [ -n \"\$broken_pkgs\" ]; then
+            print_warning \"Found broken packages: \$broken_pkgs\"
+            print_status \"Rebuilding them now...\"
+            ${aur_helper} -S --rebuild \$broken_pkgs
+        else
+            print_status \"No packages require rebuilding.\"
+        fi
+    fi
+    hyprctl reload
+    if pkg_installed flatpak; then flatpak update; fi
+    "
+  kitty --title "   System Update" sh -c "${command}"
+fi
+
+# Run upgrade inside terminal (launched directly by QML via kitty)
+if [ "$1" == "run" ]; then
+  # A step failing mid-run must not look like a hang. This trap used to end in `read`, so
+  # ANY non-zero command - a failed `hyprctl reload`, `flatpak update`, `checkrebuild` or
+  # `cargo install-update` was enough - stopped a still-running upgrade at "Press Enter to
+  # close..." while the transaction carried on behind it, which is precisely how a slow run
+  # reads as a stuck one. It also reported "exit code: 0" every time, because the leading
+  # `echo` reset `$?` before it was read; the status is now captured first. Only the
+  # upgrade itself gets the window held open, and that is handled explicitly below.
+  trap 'hc_step_rc=$?; echo; print_warning "note: a step exited $hc_step_rc (continuing)"' ERR
+
+  if [ -z "$aur_helper" ]; then
+      print_warning "No AUR helper (yay/paru) found in PATH."
+      echo "PATH: $PATH"
+      echo "Press Enter to close..."
+      # `|| true`: with no tty stdin (or an Enter already consumed) the read fails and the
+      # ERR trap above would print a second, misleading "a step exited 1" under the exit 1.
+      read _hc_dismiss || true
+      exit 1
+  fi
+
+  print_status ":: Starting full system upgrade ($aur_helper -Syu)..."
+  echo
+
+  # --noconfirm on both helpers, matching what the CachyOS package installer does
+  # (`cachyos-pi-helper upgrade` runs `pacman -Syu --noconfirm`, measured). Without it the
+  # popup-launched kitty stops at "Proceed with installation? [Y/n]" - after a download that
+  # took minutes on a slow link, which is indistinguishable from a hang. paru keeps
+  # --skipreview, so the AUR PKGBUILD review prompt is gone too.
+  # `|| hc_up_rc=$?` rather than a following `hc_up_rc=$?` for one specific reason: bash does
+  # not run the ERR trap for a command on the left of ||, so the upgrade's failure produces
+  # the dedicated report below instead of also tripping the generic "a step exited N" note -
+  # and `$?` still holds paru's status when the assignment runs (verified).
+  hc_up_rc=0
+  if [ "$aur_helper" = "paru" ]; then
+    PAGER=cat PARU_PAGER=cat paru -Syu --skipreview --noconfirm || hc_up_rc=$?
+  else
+    PAGER=cat ${aur_helper} -Syu --noconfirm || hc_up_rc=$?
+  fi
+
+  # Retry the transaction once. The first slow-Wi-Fi run measured here spent 08:28 pulling
+  # 26.2 MiB at 52.9 KiB/s average and then upgraded nothing: `github-cli` alone took 7m16s
+  # from one mirror, because pacman only abandons a server below 1 byte/s over 10 s - a
+  # mirror dribbling at 27 KiB/s is, to pacman, healthy - after which `uv` timed out against
+  # four more, one of which "does not seem to support byte ranges. Cannot resume", giving
+  # `error: failed to commit transaction (failed to retrieve some files)`. That is a
+  # per-server verdict and pacman rotates servers between attempts, so the retry is what
+  # made the second manual run on that machine succeed. It is deliberately gated on the
+  # resolver rather than on the transaction text: /var/log/pacman.log is world-readable but
+  # carries only the summary, not curl's per-mirror errors, so the class cannot be read back.
+  # "No resolver" fails identically twice and is skipped; "a resolver that answers" means the
+  # link works and some server in the list does not.
+  if [ "$hc_up_rc" -ne 0 ] && grep -qE '^[[:space:]]*nameserver' /etc/resolv.conf 2>/dev/null &&
+     ip route show default 2>/dev/null | grep -q .; then
+    echo
+    print_warning "The upgrade failed (exit $hc_up_rc). That is usually one bad mirror rather than"
+    print_warning "no network, and pacman tries different servers each run - retrying once."
+    print_warning "Ctrl-C stops it if you would rather wait for a better link."
+    echo
+    if [ "$aur_helper" = "paru" ]; then
+      PAGER=cat PARU_PAGER=cat paru -Syu --skipreview --noconfirm || hc_up_rc=$?
+    else
+      PAGER=cat ${aur_helper} -Syu --noconfirm || hc_up_rc=$?
+    fi
+  fi
+
+  if [ "$hc_up_rc" -ne 0 ]; then
+    echo
+    print_warning "The upgrade did not complete (exit $hc_up_rc) - nothing further is safe to clean up."
+    print_warning "Common causes, in order of likelihood on this image: a mirror that is too slow to"
+    print_warning "finish a file (rank mirrors: sudo cachyos-rate-mirrors, or CachyOS Hello), or no DNS."
+    echo "Press Enter to close..."
+    # `|| true` because read returns non-zero at EOF, and a non-TTY caller (the state test
+    # that pipes this script) would otherwise trip the ERR trap above with a note about a
+    # step that was only the prompt running out of input.
+    read _hc_dismiss || true
+    exit "$hc_up_rc"
+  fi
+
+  # ── The rest of the Tela circle pack, on demand ──────────────────────────────
+  # The ISO and install.sh ship only Tela-circle-black, the variant these dotfiles
+  # actually select (gtk-icon-theme-name in gtk-3/gtk-4/xsettingsd, icon_theme in
+  # qt5ct/qt6ct - measured: those five files are the only places any Tela-circle name
+  # appears in the dotfiles). tela-circle-icon-theme-all is a metapackage of 15 variant
+  # packages, and each of them owns 45,921 paths and 184 MiB of disk (23 MiB of that is
+  # content; the rest is 4 KiB rounding on a quarter of a million tiny SVGs). So the pack
+  # is 688,815 paths and 2.7 GiB - about 70% of the 981,659 entries the installer's unpack
+  # step creates, for an icon theme nobody chose.
+  # Someone who wants to *choose* an icon theme needs the pack, and this is the one
+  # place that runs on the installed desktop, in a terminal the user is watching, with
+  # the mirrors just refreshed. Each skip has its own reason: the pack is already
+  # installed (so this happens at most once), the live medium (2.5 GiB into an overlayfs
+  # that vanishes at reboot, and Calamares would copy it into the install), no default
+  # route (nothing to download from), or the opt-out file - creating
+  # ~/.config/hyprcandy/no-tela-pack is the only way to stop it, and a failed download
+  # simply leaves the file absent so the next run tries again.
+  if ! pacman -Qq tela-circle-icon-theme-all >/dev/null 2>&1 &&
+     [ ! -d /run/archiso/airootfs ] && [ ! -e "$HOME/.config/hyprcandy/no-tela-pack" ] &&
+     ip route show default 2>/dev/null | grep -q .; then
+    echo
+    print_status ":: This system ships the Tela-circle-black icon theme only."
+    print_status "   Fetching tela-circle-icon-theme-all (14 more variants) so you can"
+    print_status "   pick another one: open 'GTK Settings' from the app launcher, Icons tab, Select theme, Apply."
+    if ${aur_helper} -S --noconfirm --needed tela-circle-icon-theme-all; then
+      print_status ":: tela-circle-icon-theme-all is installed - pick a variant in GTK Settings."
+    else
+      print_warning "tela-circle-icon-theme-all could not be installed; the next update will try again."
+    fi
+  else
+    # Silent skip. bash requires a command in an else body, so this is the null one - an echo here
+    # would print a blank line into a run that has nothing to say. Reached when the pack is already
+    # installed, and then all fifteen variants are ordinary members of the package database: the
+    # $aur_helper -Syu above updates them, which is why this block is a once-only step rather than a
+    # line item on every future update. The other three reasons are the live medium, the
+    # ~/.config/hyprcandy/no-tela-pack opt-out, and no default route.
+    :
+  fi
+
+  [ -d "$HOME/.cargo/bin" ] && case ":$PATH:" in *":$HOME/.cargo/bin:"*) ;; *) export PATH="$HOME/.cargo/bin:$PATH" ;; esac
+  if command -v cargo >/dev/null && command -v cargo-install-update >/dev/null; then
+    cargo install-update -a || print_warning "cargo install-update failed (continuing)"
+  fi
+
+  ensure_cargo_path
+
+  # Keep the agent runtime venv's pip + declared packages current (skipped if
+  # the runtime isn't installed). requirements.txt has no version pins, so
+  # --upgrade safely moves the runtime deps to their latest releases only when
+  # an update exists; unrelated/transitive packages are left untouched.
+  agent_venv="$HOME/.hyprcandy/GJS/hyprcandydock/Agents/local_runtime/.venv"
+  agent_py="$agent_venv/bin/python3"
+  agent_reqs="$HOME/.hyprcandy/GJS/hyprcandydock/Agents/requirements.txt"
+  if [ -x "$agent_py" ] && [ -f "$agent_reqs" ]; then
+      print_status "Updating HyprCandy agent runtime Python dependencies..."
+      if command -v uv >/dev/null 2>&1; then
+          uv pip install --python "$agent_py" --upgrade -r "$agent_reqs" || print_warning "uv agent runtime update failed (continuing)"
+      elif "$agent_py" -m pip --version >/dev/null 2>&1; then
+          "$agent_py" -m pip install --upgrade pip
+          "$agent_py" -m pip install --upgrade -r "$agent_reqs"
+      fi
+  fi
+
+  if command -v checkrebuild >/dev/null; then
+      echo
+      print_status "Checking for packages requiring a rebuild..."
+      broken_pkgs=$(checkrebuild | grep '^foreign' | awk '{print $2}')
+      if [ -n "$broken_pkgs" ]; then
+          print_warning "Found broken packages: $broken_pkgs"
+          print_status "Rebuilding them now..."
+          # --noconfirm so the run never stalls on a [Y/n] with the window held
+          # open (and --skipreview for paru so no $EDITOR pops mid-automation).
+          if [ "$aur_helper" = "paru" ]; then
+              PAGER=cat PARU_PAGER=cat paru -S --noconfirm --skipreview --rebuild $broken_pkgs
+          else
+              PAGER=cat ${aur_helper} -S --noconfirm --rebuild $broken_pkgs
+          fi
+      else
+          print_status "No packages require rebuilding."
+      fi
+  fi
+
+  hyprctl reload
+  if pkg_installed flatpak; then flatpak update; fi
+
+  exit 0
+fi
+
+# ── Single flight (bar poll only — never an install) ─────────────────────────
+# Every scan below reads one shared database: checkupdates' temp copy at
+# ${TMPDIR:-/tmp}/checkup-db-$UID. Before the scan moved into UpdatesPopupState
+# the bar ran three copies of it at once (Bar.qml instantiates modules/Updates.qml
+# three times), and a failure in one of them makes official_updates() `rm -rf`
+# that directory and re-download it - pulling the db out from under the siblings
+# that are still reading it. Measured here: three concurrent cold scans, two
+# printed "Packages are up to date", the third printed the true 29.
+#
+# The singleton fixes the source; this covers a second Quickshell instance or a
+# manual run. Scoped to no-argument check mode on purpose - `up`, `upgrade` and
+# `run` are the installer paths, and making one of them exit silently because an
+# hourly poll happened to be in flight would be a worse bug than the race.
+#
+# `touch` comes first because a failed `exec` redirection makes a non-interactive
+# bash exit before the `||` can run; if the file can be created the open cannot
+# fail. Exiting with no stdout is deliberate: the bar keeps its last real verdict
+# instead of reading a bare "0" as "up to date".
+if [ -z "${1:-}" ] && command -v flock >/dev/null 2>&1; then
+  LOCK="${TMPDIR:-/tmp}/hyprcandy-update-check.lock"
+  if touch "$LOCK" 2>/dev/null; then
+    exec 9>"$LOCK" || exit 0
+    flock -n 9 || exit 0
+  fi
+fi
+
+# Check for AUR updates. Bounded and counted like the official scan: `grep -c '^'` on empty
+# output reports 1, which is the exact bug line_count() above exists to avoid, and an
+# unbounded `paru -Qua` reaches the AUR RPC over the same link that took 8 minutes for 26
+# MiB - with no ceiling the bar's spinner has no way to end.
+if [ -n "$aur_helper" ]; then
+  aur_updates=$(line_count "$(timeout "${HC_AUR_SCAN_TIMEOUT:-120}" ${aur_helper} -Qua 2>/dev/null)")
+else
+  aur_updates=0
+fi
+
+# Check for official repository updates
+official_updates_count=$(official_updates)
+
+# Check for Flatpak updates
+flatpak_updates=$(flatpak_updates)
+
+total_updates=$((official_updates_count + aur_updates + flatpak_updates))
+
+if [ "$aur_helper" == "yay" ]; then
+  [ "${1}" == upgrade ] && printf "Official:  %-10s\nAUR ($aur_helper): %-10s\nFlatpak:   %-10s\n\n" "$official_updates_count" "$aur_updates" "$flatpak_updates" && exit
+  tooltip="Official:  $official_updates_count\nAUR ($aur_helper): $aur_updates\nFlatpak:   $flatpak_updates"
+elif [ "$aur_helper" == "paru" ]; then
+  [ "${1}" == upgrade ] && printf "Official:   %-10s\nAUR ($aur_helper): %-10s\nFlatpak:    %-10s\n\n" "$official_updates_count" "$aur_updates" "$flatpak_updates" && exit
+  tooltip="Official:   $official_updates_count\nAUR ($aur_helper): $aur_updates\nFlatpak:    $flatpak_updates"
+fi
+
+if [ $total_updates -eq 0 ]; then
+  echo "{\"text\":\"󰏗\", \"tooltip\":\"Packages are up to date\"}"
+else
+  echo "{\"text\":\"󰏖\", \"tooltip\":\"${tooltip//\"/\\\"}\"}"
+fi
+EOF
+
 find "$USER_HOME/.config/hypr/scripts/" -name "*.sh" -exec chmod +x {} \;
 find "$USER_HOME/.config/hyprcandy/hooks/" -name "*.sh" -exec chmod +x {} \;
 find "$USER_HOME/.config/hyprcandy/scripts/" -name "*.sh" -exec chmod +x {} \;
