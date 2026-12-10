@@ -1054,16 +1054,8 @@ setup_hyprcandy() {
     # Install display manager packages
     if [ "$DISPLAY_MANAGER" = "sddm" ]; then
         if pacman -Qi sddm &>/dev/null; then
-            #$AUR_HELPER -R --noconfirm swww
-			#$AUR_HELPER -R --noconfirm wlogout
-			#$AUR_HELPER -R --noconfirm waybar
-			$AUR_HELPER -R --noconfirm qt5ct-kde
-			$AUR_HELPER -R --noconfirm qt6ct-kde
-			$AUR_HELPER -R --noconfirm hyprcandy-plus
-			$AUR_HELPER -R --noconfirm noctalia-qs 2>/dev/null || true   # purge legacy fork pkg (superseded by hyprcandy-qs)
-            $AUR_HELPER -R --noconfirm wallust
-			$AUR_HELPER -S --noconfirm tuned-cachy tuned-cachy-ppd virt-what systemtap wireless_tools x86_energy_perf_policy
-            #$AUR_HELPER -S --noconfirm quickshell-git --rebuild
+            #$AUR_HELPER -R --noconfirm wallust
+			#$AUR_HELPER -S --noconfirm tuned-cachy tuned-cachy-ppd virt-what systemtap wireless_tools x86_energy_perf_policy 2>/dev/null
             print_status "Dependencies are up to date"
         else
             echo ""
@@ -1112,7 +1104,7 @@ if [ ! -d "$UPDATE_DIR" ]; then
 	# reaches the end. Same `su -` pattern as the cargo install above.
 	echo "🌐 Cloning latest HyprCandy into temporary directory..."
 	if [ "$(id -u)" = "0" ] && [ -n "$USER_NAME" ]; then
-		su - "$USER_NAME" -c "git clone --depth 1 https://github.com/AstralDesigns/HyprC-Plus.git '$UPDATE_DIR'"
+		su - "$USER_NAME" -c "git clone https://github.com/AstralDesigns/HyprC-Plus.git '$UPDATE_DIR'"
 	else
 		git clone --depth 1 https://github.com/AstralDesigns/HyprC-Plus.git "$UPDATE_DIR"
 	fi
@@ -1133,7 +1125,7 @@ if [ ! -d "$UPDATE_DIR" ]; then
 fi
 
 # Folders with user-specific changes — never overwritten on update > "hyprcandydock"
-SKIP_DIRS=("background" "background.png" "custom" "fastfetch" "gtk-3.0" "gtk-4.0" "hypr" "hyprcandy" "qt5ct" "qt6ct")
+SKIP_DIRS=("background" "background.png" "desktop-pinned" "custom" "fastfetch" "gtk-3.0" "gtk-4.0" "hypr" "hyprcandy" "pinned" "qt5ct" "qt6ct")
 
 echo "📦 Merging update into ~/.hyprcandy (skipping: ${SKIP_DIRS[*]})..."
 
@@ -2044,106 +2036,6 @@ EOF
 fi
 }
 
-setup_gjs() {
-# Create the GJS directory and files if they don't already exist
-if [ ! -d "$USER_HOME/.hyprcandy/GJS/src" ]; then
-    mkdir -p "$USER_HOME/.hyprcandy/GJS/src"
-    echo "📁 Created the GJS directory"
-fi
-
-cd "$USER_HOME/.hyprcandy/GJS"
-rm -f toggle-control-center.sh toggle-media-player.sh toggle-system-monitor.sh toggle-weather-widget.sh
-cd "$USER_HOME"
-
-cat > "$USER_HOME/.hyprcandy/GJS/toggle-control-center.sh" << 'EOF'
-#!/bin/bash
-
-# Toggle Candy Utils - Fast launch (daemon stays running)
-# No killing - daemon persists for instant widget launches
-
-PID_FILE="$HOME/.cache/hyprcandy/pids/candy-daemon.pid"
-DAEMON_SCRIPT="$HOME/.hyprcandy/GJS/candy-daemon.js"
-TOGGLE_DIR="$HOME/.cache/hyprcandy/toggle"
-
-mkdir -p "$TOGGLE_DIR"
-
-# Start daemon if not running (0.3s sleep for faster launch)
-if ! [ -f "$PID_FILE" ] || ! kill -0 "$(cat "$PID_FILE" 2>/dev/null)" 2>/dev/null; then
-    gjs "$DAEMON_SCRIPT" &
-    sleep 0.3
-fi
-
-# Toggle widget
-touch "$TOGGLE_DIR/toggle-utils"
-EOF
-chmod +x "$USER_HOME/.hyprcandy/GJS/toggle-control-center.sh"
-
-cat > "$USER_HOME/.hyprcandy/GJS/toggle-system-monitor.sh" << 'EOF'
-#!/bin/bash
-
-# Toggle System Monitor - Fast launch (daemon stays running)
-
-PID_FILE="$HOME/.cache/hyprcandy/pids/candy-daemon.pid"
-DAEMON_SCRIPT="$HOME/.hyprcandy/GJS/candy-daemon.js"
-TOGGLE_DIR="$HOME/.cache/hyprcandy/toggle"
-
-mkdir -p "$TOGGLE_DIR"
-
-if ! [ -f "$PID_FILE" ] || ! kill -0 "$(cat "$PID_FILE" 2>/dev/null)" 2>/dev/null; then
-    gjs "$DAEMON_SCRIPT" &
-    sleep 0.3
-fi
-
-touch "$TOGGLE_DIR/toggle-system"
-EOF
-chmod +x "$USER_HOME/.hyprcandy/GJS/toggle-system-monitor.sh"
-
-cat > "$USER_HOME/.hyprcandy/GJS/toggle-media-player.sh" << 'EOF'
-#!/bin/bash
-
-# Toggle Media Player - Fast launch (daemon stays running)
-
-PID_FILE="$HOME/.cache/hyprcandy/pids/candy-daemon.pid"
-DAEMON_SCRIPT="$HOME/.hyprcandy/GJS/candy-daemon.js"
-TOGGLE_DIR="$HOME/.cache/hyprcandy/toggle"
-
-mkdir -p "$TOGGLE_DIR"
-
-if ! [ -f "$PID_FILE" ] || ! kill -0 "$(cat "$PID_FILE" 2>/dev/null)" 2>/dev/null; then
-    gjs "$DAEMON_SCRIPT" &
-    sleep 0.3
-fi
-
-touch "$TOGGLE_DIR/toggle-media"
-EOF
-chmod +x "$USER_HOME/.hyprcandy/GJS/toggle-media-player.sh"
-
-cat > "$USER_HOME/.hyprcandy/GJS/toggle-weather-widget.sh" << 'EOF'
-#!/bin/bash
-
-# Toggle Weather Widget - Fast launch (daemon stays running)
-
-PID_FILE="$HOME/.cache/hyprcandy/pids/candy-daemon.pid"
-DAEMON_SCRIPT="$HOME/.hyprcandy/GJS/candy-daemon.js"
-TOGGLE_DIR="$HOME/.cache/hyprcandy/toggle"
-
-mkdir -p "$TOGGLE_DIR"
-
-if ! [ -f "$PID_FILE" ] || ! kill -0 "$(cat "$PID_FILE" 2>/dev/null)" 2>/dev/null; then
-    gjs "$DAEMON_SCRIPT" &
-    sleep 0.3
-fi
-
-touch "$TOGGLE_DIR/toggle-weather"
-EOF
-chmod +x "$USER_HOME/.hyprcandy/GJS/toggle-weather-widget.sh"
-
-find "$USER_HOME/.hyprcandy/GJS" -name "*.sh" -exec chmod +x {} \;
-chmod +x "$USER_HOME/.hyprcandy/GJS/candy-daemon.js"
-
-echo "✅ Files and Apps setup complete"
-}
-
 # Function to cleanup post update
 cleanup() {
     echo
@@ -2180,15 +2072,15 @@ cleanup() {
 
     # Rebuild agent-app frontend so new npm dependencies (e.g. @xterm/xterm) are
     # bundled into dist/. Runs as the invoking user so node_modules aren't root-owned.
-    _AGENT_APP="$USER_HOME/.hyprcandy/GJS/hyprcandydock/agent-app"
-    if [ -f "$_AGENT_APP/build.sh" ]; then
-        echo "🔨 Rebuilding agent-app frontend..."
-        if [ "$(id -u)" = "0" ] && [ -n "$USER_NAME" ]; then
-            su - "$USER_NAME" -c "cd '$_AGENT_APP' && bash build.sh" || echo "⚠️  agent-app build failed — workspace will use previous dist"
-        else
-            (cd "$_AGENT_APP" && bash build.sh) || echo "⚠️  agent-app build failed — workspace will use previous dist"
-        fi
-    fi
+    #_AGENT_APP="$USER_HOME/.hyprcandy/GJS/hyprcandydock/agent-app"
+    #if [ -f "$_AGENT_APP/build.sh" ]; then
+        #echo "🔨 Rebuilding agent-app frontend..."
+        #if [ "$(id -u)" = "0" ] && [ -n "$USER_NAME" ]; then
+            #su - "$USER_NAME" -c "cd '$_AGENT_APP' && bash build.sh" || echo "⚠️  agent-app build failed — workspace will use previous dist"
+        #else
+            #(cd "$_AGENT_APP" && bash build.sh) || echo "⚠️  agent-app build failed — workspace will use previous dist"
+        #fi
+    #fi
     # This script runs fully as ROOT under pkexec, so files it wrote into the
     # user home are root-owned and break the next user-mode run (e.g. install.sh
     # "curl -o ~/.cache/hyprcandy-qs.pkg.tar.zst" -> permission denied)
@@ -2220,8 +2112,8 @@ main() {
     cd "$USER_HOME" || cd "$HOME"
 	
 	# Show multicolored ASCII art
-    show_ascii_art 
-    echo
+    #show_ascii_art 
+    #echo
     
     # Choose display manager first
     #choose_display_manager
@@ -2240,23 +2132,23 @@ main() {
     #echo
 
     # Check for AUR helper or install one
-    check_or_install_package_manager
-    echo
+    #check_or_install_package_manager
+    #echo
     
-    if [ "$SHELL_CHOICE" = "fish" ]; then
-        setup_fish
-    elif [ "$SHELL_CHOICE" = "zsh" ]; then
-        setup_zsh
-    elif [ "$SHELL_CHOICE" = "skip" ]; then
-        echo
-    fi
+    #if [ "$SHELL_CHOICE" = "fish" ]; then
+        #setup_fish
+    #elif [ "$SHELL_CHOICE" = "zsh" ]; then
+        #setup_zsh
+    #elif [ "$SHELL_CHOICE" = "skip" ]; then
+        #echo
+    #fi
     
     # Automatically setup HyprCandy configuration
     setup_hyprcandy
     echo
 
     # Enable display manager
-    enable_display_manager
+    #enable_display_manager
 
     # Setup default custom config file
     #setup_custom_config
@@ -2270,7 +2162,7 @@ main() {
 
     # Setup GJS
     #setup_gjs
-    echo
+    #echo
     
     # Function to cleanup post update
     cleanup
