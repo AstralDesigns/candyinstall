@@ -135,7 +135,7 @@ if [ ! -d "$UPDATE_DIR" ]; then
 fi
 
 # Folders with user-specific changes — never overwritten on update > "hyprcandydock"
-SKIP_DIRS=("background" "background.png" "custom" "fastfetch" "gtk-3.0" "gtk-4.0" "hypr" "hyprcandy" "qt5ct" "qt6ct")
+SKIP_DIRS=("background" "background.png" "custom" "fastfetch" "gtk-3.0" "gtk-4.0" "kitty" "hypr" "hyprcandy" "qt5ct" "qt6ct")
 
 print_status "Merging updates"
 
