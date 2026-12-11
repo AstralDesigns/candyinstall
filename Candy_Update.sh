@@ -362,7 +362,7 @@ fi
 #                       Update Scripts
 # ═══════════════════════════════════════════════════════════════
 
-	cat > "$USER_HOME/.config/hyprcandy/scripts/hc-update-check.sh.sh" << 'EOF'
+	cat > "$USER_HOME/.config/hyprcandy/scripts/hc-update-check.sh" << 'EOF'
 #!/usr/bin/env bash
 # hc-update-check.sh — the bar's HyprCandy Plus update probe (hourly + on demand).
 #
