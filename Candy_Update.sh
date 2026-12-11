@@ -261,6 +261,10 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 #!/bin/bash
 
 notify-send " HC+ Update Complete" "LATEST:   
+ Fixed tray-menu popup functionality.
+ New game-mode toggle in the control-center Desktop
+  tab.
+ Fixed handling of launcher appimage removal. 
  Switched from power-profiles-daemon to tuned-cachy
   and tuned-cachy-ppd for power-state tuning.
  Set coolercrontrold and lactd services to be enabled
