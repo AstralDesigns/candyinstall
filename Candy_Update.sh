@@ -267,6 +267,8 @@ notify-send " HC+ Update Complete" "LATEST:
   by default.
  Added network detection to the weather bar module
   and popup.
+ Added a 'Settings' sub-section in the Themes tab to
+  fine-tune color generator's value settings.
 
 RECENT:
  Auto-start/stop SearXNG-docker.
