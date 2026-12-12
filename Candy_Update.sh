@@ -154,6 +154,7 @@ else
 rsync -a \
     "${EXCLUDES[@]}" \
     --exclude='.git/' \
+    --exclude='/.config/deskop-pinned' \
     "$UPDATE_DIR/" "$HYPRCANDY_DIR/" && print_success "Updates merged."
 fi
 
@@ -261,6 +262,8 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 #!/bin/bash
 
 notify-send " HC+ Update Complete" "LATEST:   
+ Patched launcher to close via 'Escape' key.
+ Streamlined launcher toggling keybinds.
  Fixed tray-menu popup functionality.
  New game-mode toggle in the control-center Desktop
   tab.
@@ -332,12 +335,13 @@ hl.bind("ALT + 3", hl.dsp.exec_cmd("qs ipc -c bar call bar toggleControlCenter")
 hl.bind("ALT + 4", hl.dsp.exec_cmd("qs ipc -c bar call bar toggleStartMenu"), { description = "Toggle start menu" })
 hl.bind("ALT + 5", hl.dsp.exec_cmd("qs ipc -c bar call bar toggleNotifications"), { description = "Toggle notification history" })
 hl.bind("ALT + 6", hl.dsp.exec_cmd("qs ipc -c bar call bar toggleDesktopIcons"), { description = "Toggle desktop icons visibility" })
-hl.bind("SUPER + A", hl.dsp.exec_cmd("qs ipc -c bar call bar openLauncher"), { description = "Toggle launcher visibility" })
-hl.bind("ALT + CTRL + 2", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherTab clipboard"), { description = "Toggle clipboard picker (HC launcher)" })
-hl.bind("ALT + CTRL + 3", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherIcons emoji"), { description = "Toggle emoji picker (HC launcher)" })
-hl.bind("ALT + CTRL + 4", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherIcons nerd"), { description = "Toggle glyph picker (HC launcher)" })
-hl.bind("ALT + CTRL + 5", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherTab websearch"), { description = "Toggle web-search browser tab (HC launcher)" })
-hl.bind("ALT + CTRL + 6", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherTab agent"), { description = "Toggle agentic workspace tab (HC launcher)" })
+hl.bind("SUPER + A", hl.dsp.exec_cmd("qs ipc -c bar call bar openLauncher"), { description = "Toggle current launcher tab (HC launcher)" })
+hl.bind("CTRL + SHIFT + 1", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherTab launcher"), { description = "Toggle application grid (HC launcher)" })
+hl.bind("CTRL + SHIFT + 2", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherTab clipboard"), { description = "Toggle clipboard picker (HC launcher)" })
+hl.bind("CTRL + SHIFT + 3", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherIcons emoji"), { description = "Toggle emoji picker (HC launcher)" })
+hl.bind("CTRL + SHIFT + 4", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherIcons nerd"), { description = "Toggle glyph picker (HC launcher)" })
+hl.bind("CTRL + SHIFT + 5", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherTab websearch"), { description = "Toggle web-search browser tab (HC launcher)" })
+hl.bind("CTRL + SHIFT + 6", hl.dsp.exec_cmd("qs ipc -c bar call bar launcherTab agent"), { description = "Toggle agentic workspace tab (HC launcher)" })
 hl.bind("SUPER + W", hl.dsp.exec_cmd("~/.config/hyprcandy/scripts/wallpaper.sh"), { description = "Wallpaper picker" })
 hl.bind("ALT + W", hl.dsp.exec_cmd("~/.config/quickshell/wallpaper/wallpaper-cycle.sh -n"), { description = "Alternate wallpapers forward" })
 hl.bind("ALT + SHIFT + W", hl.dsp.exec_cmd("~/.config/quickshell/wallpaper/wallpaper-cycle.sh -p"), { description = "Alternate wallpapers backward" })
