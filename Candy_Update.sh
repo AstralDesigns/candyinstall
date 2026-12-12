@@ -95,7 +95,7 @@ setup_hyprcandy() {
     rm -rf "$USER_HOME/.hyprcandy/.config/quickshell/candylock/"
 
     $AUR_HELPER -R --noconfirm hyprlock 2>/dev/null
-    #$AUR_HELPER -S --noconfirm tuned-cachy tuned-cachy-ppd virt-what systemtap wireless_tools x86_energy_perf_policy 2>/dev/null
+    $AUR_HELPER -S --noconfirm expac 2>/dev/null
     print_status "Dependencies are up to date"
 
     print_status "Updating HyprCandy configuration..."
