@@ -262,7 +262,8 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 #!/bin/bash
 
 notify-send " HC+ Update Complete" "LATEST:   
- Patched launcher to close via 'Escape' key.
+ Patched launcher to close via 'Escape' key plus
+  auto-collapsing tab-pill and websearch tab header.
  Streamlined launcher toggling keybinds.
  Fixed tray-menu popup functionality.
  New game-mode toggle in the control-center Desktop
