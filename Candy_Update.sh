@@ -134,8 +134,8 @@ if [ ! -d "$UPDATE_DIR" ]; then
 	fi
 fi
 
-# Folders with user-specific changes — never overwritten on update > "hyprcandydock"
-SKIP_DIRS=("background" "background.png" "custom" "fastfetch" "gtk-3.0" "gtk-4.0" "kitty" "hypr" "hyprcandy" "qt5ct" "qt6ct")
+# Folders with user-specific changes
+SKIP_DIRS=("custom" "fastfetch" "gtk-3.0" "gtk-4.0" "kitty" "hypr" "hyprcandy" "qt5ct" "qt6ct")
 
 print_status "Merging updates"
 
@@ -154,7 +154,6 @@ else
 rsync -a \
     "${EXCLUDES[@]}" \
     --exclude='.git/' \
-    --exclude='/.config/deskop-pinned' \
     "$UPDATE_DIR/" "$HYPRCANDY_DIR/" && print_success "Updates merged."
 fi
 
@@ -264,6 +263,12 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 notify-send " HC+ Update Complete" "LATEST:   
  Patched launcher to close via 'Escape' key plus
   auto-collapsing tab-pill and websearch tab header.
+ Enhanced the launcher workspace sidebar with a file
+  preview plus file deletion handling in the sidebar,
+  file-dialog, canvas header tab and gallery canvas
+  on right-click of each image/video thumbnail.
+ Packages tab indicates program sizes for native
+  repo packages.
  Streamlined launcher toggling keybinds.
  Fixed tray-menu popup functionality.
  New game-mode toggle in the control-center Desktop
