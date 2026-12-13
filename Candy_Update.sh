@@ -260,7 +260,10 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 	cat > "$USER_HOME/.config/hypr/scripts/notify.sh" << 'EOF'
 #!/bin/bash
 
-notify-send " HC+ Update Complete" "LATEST:   
+notify-send " HC+ Update Complete" "LATEST:
+ Updated workspace media gallery canvas to listen 
+  for file changes and handle files from the same
+  path.
  Patched launcher to close via 'Escape' key plus
   auto-collapsing tab-pill and websearch tab header.
  Enhanced the launcher workspace sidebar with a file
