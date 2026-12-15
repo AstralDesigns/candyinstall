@@ -261,6 +261,14 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 #!/bin/bash
 
 notify-send " HC+ Update Complete" "LATEST:
+ Packages tab search now accepts natural inputs i.e
+  (old)'spotify-launcher' vs (new)'spotify launcher'.
+ Imroved websearch tab header with favicon icons in
+  tabs plus indicator for media source tabs, tab
+  arrangement on open and earrangement on drag, and
+  keybinds for tab handling.
+ Enhanced control-center Input tab - formarly the
+  Keyboard tab.
  Updated workspace media gallery canvas to listen 
   for file changes and handle files from the same path.
  Patched launcher to close via 'Escape' key plus
