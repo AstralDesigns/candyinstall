@@ -1450,7 +1450,7 @@ hl.config({
         gaps_workspaces = 50,
         border_size = 3,
         col = {
-            active_border = color12,
+            active_border = color4,
             inactive_border = inverse_primary,
         },
         layout = "dwindle",
