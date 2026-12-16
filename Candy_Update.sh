@@ -283,7 +283,7 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 	cat > "$USER_HOME/.config/hypr/scripts/notify.sh" << 'EOF'
 #!/bin/bash
 
-notify-send " HC+ Update Complete" "LATEST:
+notify-send " HC Update Complete" "LATEST:
  Start-menu brightness slider is capped to a minimum
   of 1%.
  Added new window toggles to handle toggling float,
