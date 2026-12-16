@@ -1698,9 +1698,12 @@ local HC_HYPRBARS_SYNC = home("/.config/quickshell/bar/hc-hyprbars/sync.sh")
 -- Copy the prebuilt for this hyprland commit into place, then load and re-run this
 -- config: this pass ran before the .so existed, so HC_BARS below was nil. One shell
 -- call, because hl.exec_cmd is fire-and-forget and staging must finish before the load.
+-- The eval in the middle pre-fills the first paint: bar/hc-hyprbars/BAR.md 'First paint'.
 local function hc_hyprbars_load()
     hl.exec_cmd("bash '" .. HC_HYPRBARS_SYNC .. "' --stage -q; " ..
-                "hyprctl plugin load '" .. HC_HYPRBARS_SO .. "' && hyprctl reload")
+                "hyprctl plugin load '" .. HC_HYPRBARS_SO .. "' && " ..
+                "hyprctl eval 'hl.config({plugin={hc_hyprbars={bar_color=color4 or \"rgba(883333ff)\", bar_color_inactive=inverse_primary or \"rgba(000000ff)\"}}})'; " ..
+                "hyprctl reload")
 end
 
 -- The same variables general:col.active/inactive_border use, so the Control Center
@@ -1733,8 +1736,8 @@ if HC_BARS then
                 buttons_on_hover = false,
                 icon_on_hover = false,
                 -- matches the window border, active and inactive
-                bar_color = coloror(color5, "rgba(883333ff)"),
-                bar_color_inactive = coloror(background, "rgba(000000ff)"),
+                bar_color = coloror(color4, "rgba(883333ff)"),
+                bar_color_inactive = coloror(inverse_primary, "rgba(000000ff)"),
                 -- inactive_button_color deliberately absent: while it is set, the plugin
                 -- repaints every button with it on unfocus and the lights turn grey
             },
@@ -1775,7 +1778,11 @@ if HC_BARS then
         align = "left",
         bg_color = "rgba(e8e8e8ff)",
         fg_color = "rgba(4a4a4aff)",
-        action = [[hyprctl dispatch "hl.dsp.window.float({ window = '{selector}', action = 'toggle' })"]],
+        -- then snap + centre, guarded: a resize sent at a tiled window moves its tile split. BAR.md.
+        action = [[hyprctl dispatch "hl.dsp.window.float({ window = '{selector}', action = 'toggle' })"; ]] ..
+                 [[test "$(hyprctl clients -j | jq -r 'map(select(.address=="{address}"))[0].floating')" = true && { ]] ..
+                 [[hyprctl dispatch "hl.dsp.window.resize({ window = '{selector}', x = 800, y = 500 })"; ]] ..
+                 [[hyprctl dispatch "hl.dsp.window.center({ window = '{selector}' })"; }]],
     })
 end
 
