@@ -1205,8 +1205,8 @@ find "$USER_HOME/.config/quickshell/wallpaper/" -name "*.sh" -exec chmod +x {} \
     if command -v gsettings >/dev/null 2>&1; then
         # Run the command to change the window button layout (e.g., remove minimize/maximize buttons)
         gsettings set org.gnome.desktop.wm.preferences button-layout ":" 2>/dev/null || true \
-            && echo "✅ GNOME button layout updated." \
-            || echo "❌ Failed to update GNOME button layout."
+            && print_success "GNOME button layout updated." \
+            || print_warning "Failed to update GNOME button layout."
     else
        echo "⚠️  'gsettings' not found. Skipping GNOME button layout configuration."
     fi
