@@ -284,6 +284,10 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 #!/bin/bash
 
 notify-send " HC+ Update Complete" "LATEST:
+ Start-menu brightness slider is capped to a minimum
+  of 1%.
+ Added new window toggles to handle toggling float,
+  maximization, minimization and program closure.
  Packages tab search now accepts natural inputs i.e
   (old)'spotify-launcher' vs (new)'spotify launcher'.
  Imroved websearch tab header with favicon icons in
