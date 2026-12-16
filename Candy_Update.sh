@@ -134,8 +134,15 @@ if [ ! -d "$UPDATE_DIR" ]; then
 	fi
 fi
 
-# Folders with user-specific changes
-SKIP_DIRS=("custom" "fastfetch" "gtk-3.0" "gtk-4.0" "kitty" "hypr" "hyprcandy" "qt5ct" "qt6ct")
+# Folders with user-specific changes.
+# TEMPORARILY WITHOUT "hypr" - this is the hc-hyprbars breaking change. The bar lives in
+# ~/.config/hypr (hyprviz.lua declares it, window-rules.lua reads the scratchpad border
+# bridge), and while "hypr" is listed here no update path can deliver either file: the
+# merge skips the directory and setup_custom_config is a heavier tool than this needs.
+# The repo copy is synced, so the merge is the shortest correct path. RESTORE by putting
+# "hypr" back in the list below once the fleet has taken the update; the generated-state
+# excludes further down are permanent and stay valid either way.
+SKIP_DIRS=("custom" "fastfetch" "gtk-3.0" "gtk-4.0" "kitty" "hyprcandy" "qt5ct" "qt6ct")
 
 print_status "Merging updates"
 
@@ -144,6 +151,22 @@ EXCLUDES=()
 for dir in "${SKIP_DIRS[@]}"; do
     EXCLUDES+=(--exclude="**/$dir/")
 done
+
+# Runtime-generated Hyprland state, excluded on their own terms rather than as part of a
+# skipped directory - they are in the repo only as samples, and writing a repo copy over a
+# live one resets the user's desktop and reads as "the update broke my theme":
+#   hyprviz-state.lua - mutable Control Center state (border colours the bar derives from,
+#                       rounding, blur); rewritten by bar/scripts/hyprland-* scripts
+#   colors.lua        - matugen output (config.toml output_path), regenerated per wallpaper
+#   animations.lua    - the preset selected by bar/scripts/hyprcandy-animations.sh
+#   animations-current - that preset's marker file
+# Everything else under .config/hypr in the repo is shipped config and should merge.
+EXCLUDES+=(
+    --exclude='**/hypr/hyprviz-state.lua'
+    --exclude='**/hypr/colors.lua'
+    --exclude='**/hypr/animations.lua'
+    --exclude='**/hypr/animations-current'
+)
 
 # rsync: copy everything from the update clone into the live dotfiles dir,
 # skipping the protected folders. Stow symlinks already point here so the
@@ -1175,14 +1198,14 @@ find "$USER_HOME/.config/quickshell/wallpaper/" -name "*.sh" -exec chmod +x {} \
     #echo "🛠️ Disabling GNOME titlebar buttons..."
 
     # Check if 'gsettings' is available on the system
-    #if command -v gsettings >/dev/null 2>&1; then
+    if command -v gsettings >/dev/null 2>&1; then
         # Run the command to change the window button layout (e.g., remove minimize/maximize buttons)
-        #gsettings set org.gnome.desktop.wm.preferences button-layout ":close" \
-            #&& echo "✅ GNOME button layout updated." \
-            #|| echo "❌ Failed to update GNOME button layout."
-    #else
-       #echo "⚠️  'gsettings' not found. Skipping GNOME button layout configuration."
-    #fi
+        gsettings set org.gnome.desktop.wm.preferences button-layout ":" 2>/dev/null || true \
+            && echo "✅ GNOME button layout updated." \
+            || echo "❌ Failed to update GNOME button layout."
+    else
+       echo "⚠️  'gsettings' not found. Skipping GNOME button layout configuration."
+    fi
 }
 
 sync_cursors() {
@@ -1249,6 +1272,37 @@ printf '%s\n' "${SUDOERS_ENTRIES[@]}" | EDITOR='tee -a' visudo -f /etc/sudoers.d
 chmod 440 /etc/sudoers.d/hyprcandy-background-$USER_NAME > /dev/null 2>&1
 
     print_success "Permissions updates"
+}
+
+setup_hc_hyprbars() {
+# hc-hyprbars (window title bars): make the shipped fork usable, then turn on the
+# unit that keeps its prebuilt image matched to whatever Hyprland is installed.
+#
+# Deliberately silent and idempotent - this runs on every update, not just the first.
+# The plugin cannot be reloaded into a running session (unloading it has crashed
+# Hyprland into safe mode twice on 0.57.2), so nothing here touches the live bar: a
+# rebuilt image is picked up by the next login. Why a rebuild is needed at all, and
+# why it is a timer rather than a hook on pacman, is written up in
+# ~/.config/systemd/user/hc-hyprbars-sync.{service,timer}.
+
+    HC_BARS_DIR="$USER_HOME/.config/quickshell/bar/hc-hyprbars"
+    [ -d "$HC_BARS_DIR" ] || return 0
+    chmod +x "$HC_BARS_DIR"/*.sh 2>/dev/null
+
+    if [ "$(id -u)" = "0" ] && [ -n "$USER_NAME" ]; then
+        _hc_uid="$(id -u "$USER_NAME" 2>/dev/null)" || return 0
+        # systemd only needs the user bus socket. The stage pass also wants the live
+        # session's instance signature, so read it off the compositor: `su -` resets
+        # the environment and would not carry it over.
+        _hc_is="$(tr '\0' '\n' < "/proc/$(pgrep -u "$USER_NAME" -x Hyprland | head -1)/environ" 2>/dev/null | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p' | head -1)"
+        su - "$USER_NAME" -c "XDG_RUNTIME_DIR=/run/user/$_hc_uid systemctl --user daemon-reload && systemctl --user enable --now hc-hyprbars-sync.timer" >/dev/null 2>&1
+        su - "$USER_NAME" -c "XDG_RUNTIME_DIR=/run/user/$_hc_uid HYPRLAND_INSTANCE_SIGNATURE=$_hc_is bash '$HC_BARS_DIR/sync.sh' --stage -q" >/dev/null 2>&1
+    else
+        systemctl --user daemon-reload >/dev/null 2>&1
+        systemctl --user enable --now hc-hyprbars-sync.timer >/dev/null 2>&1
+    fi
+
+    print_success "Title-bar plugin synced"
 }
 
 setup_custom_config() {
@@ -1637,6 +1691,113 @@ hl.bind("XF86Calculator", hl.dsp.exec_cmd("~/.config/hyprcandy/settings/calculat
 hl.bind("code:236", hl.dsp.exec_cmd("brightnessctl -d smc::kbd_backlight s +10 && notify-send \"Keyboard Backlight\" \"$(brightnessctl -d smc::kbd_backlight | grep -o '[0-9]*%' | head -1)\" -t 1000"), { description = "Keyboard brghtness up" })
 hl.bind("code:237", hl.dsp.exec_cmd("brightnessctl -d smc::kbd_backlight s 10- && notify-send \"Keyboard Backlight\" \"$(brightnessctl -d smc::kbd_backlight | grep -o '[0-9]*%' | head -1)\" -t 1000"), { description = "Keyboard brghtness down" })
 
+-- ═══════════════════════════════════════════════════════════════════════════
+--  Window title bars — hc-hyprbars
+--
+--  Fork of hyprbars: a bar on every window, whose buttons carry that window's own
+--  address. Minimize parks the window on special:hidden, because hyprland has no
+--  minimize and that is what the dock reads back as "minimized".
+--  Everything ships from ~/.config/quickshell/bar/hc-hyprbars/ (no hyprpm, no ISO change).
+--  Why each value below is what it is: bar/hc-hyprbars/BAR.md
+-- ═══════════════════════════════════════════════════════════════════════════
+
+local HC_HYPRBARS_SO = home("/.config/quickshell/bar/hc-hyprbars/hc-hyprbars.so")
+local HC_HYPRBARS_SYNC = home("/.config/quickshell/bar/hc-hyprbars/sync.sh")
+
+-- Copy the prebuilt for this hyprland commit into place, then load and re-run this
+-- config: this pass ran before the .so existed, so HC_BARS below was nil. One shell
+-- call, because hl.exec_cmd is fire-and-forget and staging must finish before the load.
+local function hc_hyprbars_load()
+    hl.exec_cmd("bash '" .. HC_HYPRBARS_SYNC .. "' --stage -q; " ..
+                "hyprctl plugin load '" .. HC_HYPRBARS_SO .. "' && hyprctl reload")
+end
+
+-- The same variables general:col.active/inactive_border use, so the Control Center
+-- border sliders move the bar with the window border. coloror() guards a missing
+-- colors file: a nil omitted from hl.config is harmless, a nil reaching add_button
+-- aborts the whole config.
+local function coloror(value, fallback)
+    if type(value) == "string" and value ~= "" then return value end
+    return fallback
+end
+
+local HC_BARS = hl.plugin and hl.plugin.hc_hyprbars
+
+if HC_BARS then
+    hl.config({
+        plugin = {
+            hc_hyprbars = {
+                enabled = true,
+                bar_height = 22,
+                bar_padding = 6,
+                bar_button_padding = 5,
+                bar_buttons_alignment = "right",
+                bar_part_of_window = true,
+                bar_precedence_over_border = false,
+                bar_title_enabled = false,
+                bar_blur = false,
+                -- solid header: the window itself is translucent, and without this the
+                -- desktop shows through the bar. Only the bar's share is dropped.
+                bar_opaque = true,
+                buttons_on_hover = false,
+                icon_on_hover = false,
+                -- matches the window border, active and inactive
+                bar_color = coloror(color5, "rgba(883333ff)"),
+                bar_color_inactive = coloror(background, "rgba(000000ff)"),
+                -- inactive_button_color deliberately absent: while it is set, the plugin
+                -- repaints every button with it on unfocus and the lights turn grey
+            },
+        },
+    })
+
+    -- Added first == drawn rightmost, so: [float] .... [green][yellow][red]. That order
+    -- also decides what a narrow window drops first (float) and what survives (close).
+    -- Fixed traffic-light colours, not theme-derived; the header carries the theme.
+    -- The float disc mirrors the dock's Toggle Floating and is pinned left by its own align.
+    HC_BARS.add_button({
+        icon = "×",
+        size = 12,
+        bg_color = "rgba(ff5f56ff)",
+        fg_color = "rgba(000000ff)",
+        action = [[hyprctl dispatch "hl.dsp.window.close({ window = '{selector}' })"]],
+    })
+
+    HC_BARS.add_button({
+        icon = "–",
+        size = 12,
+        bg_color = "rgba(ffbd2eff)",
+        fg_color = "rgba(000000ff)",
+        action = [[hyprctl dispatch "hl.dsp.window.move({ window = '{selector}', workspace = 'special:hidden', silent = true, follow = false })"]],
+    })
+
+    HC_BARS.add_button({
+        icon = "⛶",
+        size = 12,
+        bg_color = "rgba(28c840ff)",
+        fg_color = "rgba(000000ff)",
+        action = [[hyprctl dispatch "hl.dsp.window.fullscreen({ window = '{selector}', mode = 'maximized', action = 'toggle' })"]],
+    })
+
+    HC_BARS.add_button({
+        icon = "⧉",
+        size = 12,
+        align = "left",
+        bg_color = "rgba(e8e8e8ff)",
+        fg_color = "rgba(4a4a4aff)",
+        action = [[hyprctl dispatch "hl.dsp.window.float({ window = '{selector}', action = 'toggle' })"]],
+    })
+end
+
+-- hyprland.start fires before any reload, so the loader runs even when this pass
+-- found the plugin absent -- the normal case on a fresh boot.
+hl.on("hyprland.start", hc_hyprbars_load)
+
+-- Same hook: this file is the one place every install path reaches, so the rebuild
+-- timer enables itself here instead of depending on firstboot or Candy_Update.sh.
+hl.on("hyprland.start", function()
+    hl.exec_cmd("systemctl --user enable --now hc-hyprbars-sync.timer >/dev/null 2>&1 || true")
+end)
+
 return true
 EOF
 fi
@@ -1695,8 +1856,17 @@ main() {
     # Update shipped permissions list
     #update_permissions
 
-    # Setup default custom config file
+    # Setup default custom config file. NOT used for the hc-hyprbars change: "hypr" is out
+    # of SKIP_DIRS for this run, so the merge above already delivers hyprviz.lua and
+    # window-rules.lua. This function overwrites hyprland.lua and hyprviz.lua wholesale
+    # from its heredocs, which would discard personal edits for no added benefit. If it is
+    # ever enabled, its hyprviz.lua bar section has to match the live one - it is the same
+    # text, kept in sync from the bar banner down. Re-sync after any bar change or a fresh
+    # desktop gets the legacy row; what the row means is in quickshell/bar/hc-hyprbars/BAR.md.
     #setup_custom_config
+
+    # hc-hyprbars prebuilt plugin + its rebuild timer (silent, idempotent)
+    setup_hc_hyprbars
     
     # Function to finish update
     finish
