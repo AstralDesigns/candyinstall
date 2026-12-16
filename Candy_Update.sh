@@ -1196,20 +1196,6 @@ find "$USER_HOME/.config/quickshell/lockscreens/" -name "*.sh" -exec chmod +x {}
 find "$USER_HOME/.config/quickshell/wallpaper/" -name "*.sh" -exec chmod +x {} \;
 #mkdir -p "$USER_HOME/.cache/quickshell/overview"
 #mkdir -p "$USER_HOME/.cache/quickshell/wallpaper"
-
-    # 🛠️ GNOME Window Button Layout Adjustment
-    #echo
-    #echo "🛠️ Disabling GNOME titlebar buttons..."
-
-    # Check if 'gsettings' is available on the system
-    if command -v gsettings >/dev/null 2>&1; then
-        # Run the command to change the window button layout (e.g., remove minimize/maximize buttons)
-        gsettings set org.gnome.desktop.wm.preferences button-layout ":" 2>/dev/null || true \
-            && print_success "GNOME button layout updated." \
-            || print_warning "Failed to update GNOME button layout."
-    else
-       echo "⚠️  'gsettings' not found. Skipping GNOME button layout configuration."
-    fi
 }
 
 sync_cursors() {
@@ -1405,6 +1391,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("bash ~/.config/hypr/scripts/xdg.sh")
     hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark'")
     hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'")
+    hl.exec_cmd("gsettings set org.gnome.desktop.wm.preferences button-layout ':'")
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     hl.exec_cmd("systemctl --user start theme-watcher")
     hl.exec_cmd("systemctl --user start cursor-theme-watcher")
@@ -1463,8 +1450,8 @@ hl.config({
         gaps_workspaces = 50,
         border_size = 3,
         col = {
-            active_border = color5,
-            inactive_border = background,
+            active_border = color12,
+            inactive_border = inverse_primary,
         },
         layout = "dwindle",
         resize_on_border = true,
