@@ -94,10 +94,6 @@ setup_hyprcandy() {
     # Remove legacy lockscreen
     rm -rf "$USER_HOME/.hyprcandy/.config/quickshell/candylock/"
 
-    $AUR_HELPER -R --noconfirm hyprlock 2>/dev/null
-    $AUR_HELPER -S --noconfirm expac 2>/dev/null
-    print_status "Dependencies are up to date"
-
     print_status "Updating HyprCandy configuration..."
 
 UPDATE_DIR="$USER_HOME/.HCUpdates"
@@ -270,6 +266,10 @@ if [ "$hc_qs_installed" -eq 0 ]; then
         print_warning "No vendored hyprcandy-qs PKGBUILD at $HC_QS_SRC - skipping WebEngine install."
     fi
 fi
+
+#$AUR_HELPER -R --noconfirm hyprlock 2>/dev/null
+#$AUR_HELPER -S --noconfirm expac 2>/dev/null
+print_status "Dependencies are up to date"
 
 # Symlink new wallust folder
 ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
