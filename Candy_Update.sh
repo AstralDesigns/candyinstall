@@ -325,7 +325,7 @@ RECENT:
  Added network detection to the weather bar module
   and popup.
  Added a 'Settings' sub-section in the Themes tab to
-  fine-tune color generator's value settings.
+  fine-tune color generator's value settings."
 EOF
 
 chmod +x "$USER_HOME/.config/hypr/scripts/notify.sh"
