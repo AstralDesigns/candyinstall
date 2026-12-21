@@ -286,7 +286,8 @@ notify-send " HC Update Complete" "LATEST:
  Fixed control-center GitHuB account handling and
   login via browser.
  Enhancements to system-wide media-player components.
- Fixed game-mode state tracking.  
+ Fixed game-mode state tracking.
+ Fixed lockscreen-overlay-transition.
 
 RECENT:
  Enhanced bar & dock hide/show logic.
