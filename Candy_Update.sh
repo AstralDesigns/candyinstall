@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # HyprCandy Update Script
-# This script installs Hyprland and related packages across multiple distributions
 
 #set -e  # Exit on any error
 
@@ -284,6 +283,12 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 #!/bin/bash
 
 notify-send " HC Update Complete" "LATEST:
+ Fixed control-center GitHuB account handling and
+  login via browser.
+ Enhancements to system-wide media-player components.
+ Fixed game-mode state tracking.  
+
+RECENT:
  Enhanced bar & dock hide/show logic.
  Start-menu brightness slider is capped to a minimum
   of 1%.
@@ -320,18 +325,6 @@ notify-send " HC Update Complete" "LATEST:
   and popup.
  Added a 'Settings' sub-section in the Themes tab to
   fine-tune color generator's value settings.
-
-RECENT:
- Auto-start/stop SearXNG-docker.
- Improved integration of cloud-model-providers.
- Added Wallhaven integration to the wallpaper-picker
-  and extra awww-walpaper engine options on the bottom
-  row.
- App-launcer bookmarks now autostart the backend 
-  SearXNG docker container.
- Significantly reduced web view CPU usage including on
-  video-playback.
- Bookmarks support added to launcher's web search tab."
 EOF
 
 chmod +x "$USER_HOME/.config/hypr/scripts/notify.sh"
