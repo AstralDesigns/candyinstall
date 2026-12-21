@@ -283,6 +283,7 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 #!/bin/bash
 
 notify-send " HC Update Complete" "LATEST:
+ Added support for hotspot via ethernet connection.
  Fixed control-center GitHuB account handling and
   login via browser.
  Enhancements to system-wide media-player components.
