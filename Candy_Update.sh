@@ -137,7 +137,7 @@ fi
 # The repo copy is synced, so the merge is the shortest correct path. RESTORE by putting
 # "hypr" back in the list below once the fleet has taken the update; the generated-state
 # excludes further down are permanent and stay valid either way.
-SKIP_DIRS=("custom" "fastfetch" "gtk-3.0" "gtk-4.0" "kitty" "hyprcandy" "qt5ct" "qt6ct")
+SKIP_DIRS=("custom" "fastfetch" "fish" "gtk-3.0" "gtk-4.0" "kitty" "hyprcandy" "qt5ct" "qt6ct")
 
 print_status "Merging updates"
 
