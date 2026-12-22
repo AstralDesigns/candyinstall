@@ -283,6 +283,9 @@ ln -sf "$USER_HOME/.hyprcandy/.config/wallust/" "$USER_HOME/.config"
 #!/bin/bash
 
 notify-send " HC Update Complete" "LATEST:
+ Toast notifications and  history panel notification
+  cards now dispatch to the programs which dispatched
+  the notification on card click.
  Added support for hotspot via ethernet connection.
  Fixed control-center GitHuB account handling and
   login via browser.
