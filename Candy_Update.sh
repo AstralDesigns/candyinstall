@@ -791,7 +791,7 @@ hl.config({
         gaps_workspaces = 50,
         border_size = 3,
         col = {
-            active_border = color6,
+            active_border = primary_container,
             inactive_border = inverse_primary,
         },
         layout = "dwindle",
@@ -1043,7 +1043,7 @@ local HC_HYPRBARS_SYNC = home("/.config/quickshell/bar/hc-hyprbars/sync.sh")
 local function hc_hyprbars_load()
     hl.exec_cmd("bash '" .. HC_HYPRBARS_SYNC .. "' --stage -q; " ..
                 "hyprctl plugin load '" .. HC_HYPRBARS_SO .. "' && " ..
-                "hyprctl eval 'hl.config({plugin={hc_hyprbars={bar_color=color6 or \"rgba(883333ff)\", bar_color_inactive=inverse_primary or \"rgba(000000ff)\"}}})'; " ..
+                "hyprctl eval 'hl.config({plugin={hc_hyprbars={bar_color=primary_container or \"rgba(883333ff)\", bar_color_inactive=inverse_primary or \"rgba(000000ff)\"}}})'; " ..
                 "hyprctl reload")
 end
 
@@ -1077,7 +1077,7 @@ if HC_BARS then
                 buttons_on_hover = false,
                 icon_on_hover = false,
                 -- matches the window border, active and inactive
-                bar_color = coloror(color6, "rgba(883333ff)"),
+                bar_color = coloror(primary_container, "rgba(883333ff)"),
                 bar_color_inactive = coloror(inverse_primary, "rgba(000000ff)"),
                 -- inactive_button_color deliberately absent: while it is set, the plugin
                 -- repaints every button with it on unfocus and the lights turn grey
