@@ -398,6 +398,11 @@ chmod +x "$USER_HOME/.config/hyprcandy/hooks/wallpaper_integration.sh"
 #!/bin/bash
 
 notify-send " HC Update Complete" "LATEST:
+ Updated system-monitor widget and popup with much
+  cleaner UI and more data types for the popup.
+ Fixed launcher sidebar and websearch-tab header
+  with more natural hide/show logic that prevents
+  cursor hover conflicts.
  Cleanued up theme and wallpaper application.
  Toast notifications and  history panel notification
   cards now dispatch to the programs which dispatched
