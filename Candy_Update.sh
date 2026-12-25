@@ -405,7 +405,8 @@ notify-send " HC Update Complete" "LATEST:
   selection plus new confirmation dialogs for both
   operations.
  Improved web-tab loook and feel of popups and
-  improved files download handling.    
+  improved files download handling.
+ New wireplumber config for improved audio output.
 
 RECENT:
  Updated system-monitor widget and popup with much
