@@ -398,6 +398,16 @@ chmod +x "$USER_HOME/.config/hyprcandy/hooks/wallpaper_integration.sh"
 #!/bin/bash
 
 notify-send " HC Update Complete" "LATEST:
+ Added new new Office canvases for doc and xls
+  files as well as a PDF canvas in the launcher HC
+  workspace tab. Also improved the sidebar Files and
+  Projects tabs' copy-to/move-to logicwith multi-
+  selection plus new confirmation dialogs for both
+  operations.
+ Improved web-tab loook and feel of popups and
+  improved files download handling.    
+
+RECENT:
  Updated system-monitor widget and popup with much
   cleaner UI and more data types for the popup.
  Fixed launcher sidebar and websearch-tab header
@@ -412,45 +422,7 @@ notify-send " HC Update Complete" "LATEST:
   login via browser.
  Enhancements to system-wide media-player components.
  Fixed game-mode state tracking.
- Fixed lockscreen-overlay-transition.
-
-RECENT:
- Enhanced bar & dock hide/show logic.
- Start-menu brightness slider is capped to a minimum
-  of 1%.
- Added new window toggles to handle toggling float,
-  maximization, minimization and program closure.
- Packages tab search now accepts natural inputs i.e
-  (old)'spotify-launcher' vs (new)'spotify launcher'.
- Imroved websearch tab header with favicon icons in
-  tabs plus indicator for media source tabs, tab
-  arrangement on open and earrangement on drag, and
-  keybinds for tab handling.
- Enhanced control-center Input tab - formarly the
-  Keyboard tab.
- Updated workspace media gallery canvas to listen 
-  for file changes and handle files from the same path.
- Patched launcher to close via 'Escape' key plus
-  auto-collapsing tab-pill and websearch tab header.
- Enhanced the launcher workspace sidebar with a file
-  preview plus file deletion handling in the sidebar,
-  file-dialog, canvas header tab and gallery canvas
-  on right-click of each image/video thumbnail.
- Packages tab indicates program sizes for native
-  repo packages.
- Streamlined launcher toggling keybinds.
- Fixed tray-menu popup functionality.
- New game-mode toggle in the control-center Desktop
-  tab.
- Fixed handling of launcher appimage removal. 
- Switched from power-profiles-daemon to tuned-cachy
-  and tuned-cachy-ppd for power-state tuning.
- Set coolercrontrold and lactd services to be enabled
-  by default.
- Added network detection to the weather bar module
-  and popup.
- Added a 'Settings' sub-section in the Themes tab to
-  fine-tune color generator's value settings."
+ Fixed lockscreen-overlay-transition."
 EOF
 
 chmod +x "$USER_HOME/.config/hypr/scripts/notify.sh"
