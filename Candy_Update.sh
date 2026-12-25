@@ -325,22 +325,36 @@ resolve_user() {
 resolve_user
 
 # Run a command as the invoking user when this script is elevated (e.g. pkexec).
-# Preserves HOME/USER/XDG_RUNTIME_DIR/PATH so paru/yay, cargo, uv, user flatpak,
-# and hyprctl target the user's home and session instead of /root.
+# Changes cwd to $USER_HOME and resets HOME/USER/PWD/XDG_*/PATH (and clears
+# UV_CONFIG_FILE) so paru/yay, cargo, uv, user flatpak, and hyprctl target
+# the user's home and session instead of /root (e.g. uv probing /root/uv.toml).
 run_as_user() {
   if [ "$(id -u)" -eq 0 ] && [ -n "$USER_NAME" ] && [ "$USER_NAME" != "root" ]; then
     if command -v runuser >/dev/null 2>&1; then
-      runuser -u "$USER_NAME" -- env \
-        HOME="$USER_HOME" \
-        USER="$USER_NAME" \
-        LOGNAME="$USER_NAME" \
-        XDG_RUNTIME_DIR="$USER_RUNTIME" \
-        PATH="$USER_PATH" \
-        "$@"
+      (
+        cd "$USER_HOME" || exit 1
+        runuser -u "$USER_NAME" -- env \
+          -u UV_CONFIG_FILE \
+          HOME="$USER_HOME" \
+          PWD="$USER_HOME" \
+          USER="$USER_NAME" \
+          LOGNAME="$USER_NAME" \
+          XDG_RUNTIME_DIR="$USER_RUNTIME" \
+          XDG_CONFIG_HOME="$USER_HOME/.config" \
+          XDG_CACHE_HOME="$USER_HOME/.cache" \
+          XDG_DATA_HOME="$USER_HOME/.local/share" \
+          XDG_STATE_HOME="$USER_HOME/.local/state" \
+          UV_CACHE_DIR="$USER_HOME/.cache/uv" \
+          PATH="$USER_PATH" \
+          "$@"
+      )
     else
       local _cmd
       printf -v _cmd '%q ' "$@"
-      su -s /bin/bash "$USER_NAME" -c "HOME=$(printf '%q' "$USER_HOME") XDG_RUNTIME_DIR=$(printf '%q' "$USER_RUNTIME") PATH=$(printf '%q' "$USER_PATH") $_cmd"
+      (
+        cd "$USER_HOME" || exit 1
+        su -s /bin/bash "$USER_NAME" -c "cd $(printf '%q' "$USER_HOME") && unset UV_CONFIG_FILE && HOME=$(printf '%q' "$USER_HOME") PWD=$(printf '%q' "$USER_HOME") XDG_RUNTIME_DIR=$(printf '%q' "$USER_RUNTIME") XDG_CONFIG_HOME=$(printf '%q' "$USER_HOME/.config") XDG_CACHE_HOME=$(printf '%q' "$USER_HOME/.cache") XDG_DATA_HOME=$(printf '%q' "$USER_HOME/.local/share") XDG_STATE_HOME=$(printf '%q' "$USER_HOME/.local/state") UV_CACHE_DIR=$(printf '%q' "$USER_HOME/.cache/uv") PATH=$(printf '%q' "$USER_PATH") $_cmd"
+      )
     fi
   else
     "$@"
@@ -572,6 +586,7 @@ if [ "$1" == "run" ] || [ "$1" == "run-noexit" ]; then
   [ "$1" == "run-noexit" ] && _hc_chained=1
   _is_root=0
   [ "$(id -u)" -eq 0 ] && _is_root=1
+  cd "$USER_HOME" 2>/dev/null || true
 
   # A step failing mid-run must not look like a hang. This trap used to end in `read`, so
   # ANY non-zero command - a failed `hyprctl reload`, `flatpak update`, `checkrebuild` or
