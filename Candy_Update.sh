@@ -744,7 +744,25 @@ if [ "$1" == "run" ] || [ "$1" == "run-noexit" ]; then
   if command -v checkrebuild >/dev/null; then
       echo
       print_status "Checking for packages requiring a rebuild..."
-      broken_pkgs=$(checkrebuild | grep '^foreign' | awk '{print $2}')
+      # Use -v so optional KWin effect plugins (e.g. darkly-bin's
+      # floatingTitlebar.so -> libkwin.so.6 on Hyprland where kwin is not
+      # installed) don't trigger a pointless rebuild + sudo prompt on every
+      # update. Any package missing ANY other library is still rebuilt.
+      _skip_kwin=0
+      pacman -Qq kwin >/dev/null 2>&1 || _skip_kwin=1
+      broken_pkgs=$(checkrebuild -v 2>/dev/null | awk -v skip_kwin="$_skip_kwin" '
+        function flush() {
+          if (pkg != "" && has_real_missing) print pkg
+          pkg = ""; has_real_missing = 0
+        }
+        /^foreign[[:space:]]+/ { flush(); pkg = $2; next }
+        /=>[[:space:]]+not found/ {
+          if (pkg == "") next
+          if (skip_kwin && $1 == "libkwin.so.6") next
+          has_real_missing = 1
+        }
+        END { flush() }
+      ')
       if [ -n "$broken_pkgs" ] && [ -n "$aur_helper" ]; then
           print_warning "Found broken packages: $broken_pkgs"
           print_status "Rebuilding them now..."
