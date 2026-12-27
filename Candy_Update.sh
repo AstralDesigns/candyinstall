@@ -872,6 +872,7 @@ chmod +x "$USER_HOME/.config/hyprcandy/scripts/system-update.sh"
 #!/bin/bash
 
 notify-send " HC Update Complete" "LATEST:
+ Fixed nautilus sidebar themeing.
  Added new new Office canvases for doc and xls
   files as well as a PDF canvas in the launcher HC
   workspace tab. Also improved the sidebar Files and
