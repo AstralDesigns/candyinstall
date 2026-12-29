@@ -872,6 +872,11 @@ chmod +x "$USER_HOME/.config/hyprcandy/scripts/system-update.sh"
 #!/bin/bash
 
 notify-send " HC Update Complete" "LATEST:
+ Fixed delayed launcher response at session 
+  startup.
+ Patched launcher workspace context handling,
+  agentic tools, agentic reasoning and bar
+  auto-start of the launcher.
  Fixed nautilus sidebar themeing.
  Added new new Office canvases for doc and xls
   files as well as a PDF canvas in the launcher HC
