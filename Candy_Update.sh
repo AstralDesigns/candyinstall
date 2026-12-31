@@ -873,6 +873,9 @@ chmod +x "$USER_HOME/.config/hyprcandy/scripts/system-update.sh"
 #!/bin/bash
 
 notify-send " HC Update Complete" "LATEST:
+
+ Added item preview in the launcher clipboard tab
+  in a grid view and expanded lightbox view.
  Installed missing Bluetooth dependecy for file
   sharing.
  Patched bar and lancher cpu thread load and
