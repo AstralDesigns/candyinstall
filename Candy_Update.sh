@@ -877,7 +877,10 @@ notify-send " HC Update Complete" "LATEST:
  Added item preview in the launcher clipboard tab
   in a grid view and expanded lightbox view.
  Installed missing Bluetooth dependecy for file
-  sharing.
+  sharing. Also enhanced notifications toat cards 
+  and history panel cards with capability to
+  dispatch to the recieved file in the available
+  filemanager.
  Patched bar and lancher cpu thread load and
   memory usage
  Fixed delayed launcher response at session 
