@@ -266,8 +266,9 @@ if [ "$hc_qs_installed" -eq 0 ]; then
     fi
 fi
 
-#$AUR_HELPER -R --noconfirm hyprlock 2>/dev/null
-#$AUR_HELPER -S --noconfirm expac 2>/dev/null
+#$AUR_HELPER -R --noconfirm hyprlock
+$AUR_HELPER -S --noconfirm bluez-obex
+systemctl --user enable --now obex
 print_status "Dependencies are up to date"
 
 # Symlink new wallust folder
@@ -872,6 +873,8 @@ chmod +x "$USER_HOME/.config/hyprcandy/scripts/system-update.sh"
 #!/bin/bash
 
 notify-send " HC Update Complete" "LATEST:
+ Installed missing Bluetooth dependecy for file
+  sharing.
  Patched bar and lancher cpu thread load and
   memory usage
  Fixed delayed launcher response at session 
