@@ -872,6 +872,8 @@ chmod +x "$USER_HOME/.config/hyprcandy/scripts/system-update.sh"
 #!/bin/bash
 
 notify-send " HC Update Complete" "LATEST:
+ Patched bar and lancher cpu thread load and
+  memory usage
  Fixed delayed launcher response at session 
   startup.
  Patched launcher workspace context handling,
